@@ -54,8 +54,9 @@ Packaged artifacts land in `build/dist/` (DMG for macOS, zip for Windows).
 
 ## Website
 
-`website/index.html` is the landing page — a single self-contained file with no build
-step. Open it directly or serve the folder with any static host.
+`docs/index.html` is the landing page — a single self-contained file with no build
+step. It is served by GitHub Pages from the `docs/` folder:
+<https://huoshicang.github.io/pyenv_desk/>.
 
 ## Test
 
