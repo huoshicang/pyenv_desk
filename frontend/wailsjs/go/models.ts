@@ -1,0 +1,160 @@
+export namespace main {
+	
+	export class ActivateInfo {
+	    command: string;
+	    venvPython: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ActivateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.command = source["command"];
+	        this.venvPython = source["venvPython"];
+	    }
+	}
+	export class ShellInitInfo {
+	    rcPath: string;
+	    snippet: string;
+	    applied: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ShellInitInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.rcPath = source["rcPath"];
+	        this.snippet = source["snippet"];
+	        this.applied = source["applied"];
+	    }
+	}
+	export class Status {
+	    pyenvFound: boolean;
+	    pyenvBin: string;
+	    pyenvRoot: string;
+	    pyenvVersion: string;
+	    globalVersion: string;
+	    platform: string;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pyenvFound = source["pyenvFound"];
+	        this.pyenvBin = source["pyenvBin"];
+	        this.pyenvRoot = source["pyenvRoot"];
+	        this.pyenvVersion = source["pyenvVersion"];
+	        this.globalVersion = source["globalVersion"];
+	        this.platform = source["platform"];
+	        this.error = source["error"];
+	    }
+	}
+	export class VenvRequest {
+	    baseVersion: string;
+	    target: string;
+	    packages: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new VenvRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.baseVersion = source["baseVersion"];
+	        this.target = source["target"];
+	        this.packages = source["packages"];
+	    }
+	}
+
+}
+
+export namespace pyenv {
+	
+	export class Version {
+	    name: string;
+	    path: string;
+	    global: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Version(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.global = source["global"];
+	    }
+	}
+
+}
+
+export namespace settings {
+	
+	export class Settings {
+	    pyenvRoot: string;
+	    venvsDir: string;
+	    theme: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Settings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pyenvRoot = source["pyenvRoot"];
+	        this.venvsDir = source["venvsDir"];
+	        this.theme = source["theme"];
+	    }
+	}
+
+}
+
+export namespace venv {
+	
+	export class Package {
+	    name: string;
+	    version: string;
+	    kind: string;
+	    distInfo: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Package(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.version = source["version"];
+	        this.kind = source["kind"];
+	        this.distInfo = source["distInfo"];
+	    }
+	}
+	export class Venv {
+	    name: string;
+	    path: string;
+	    baseVersion: string;
+	    systemSite: boolean;
+	    linked: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Venv(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.baseVersion = source["baseVersion"];
+	        this.systemSite = source["systemSite"];
+	        this.linked = source["linked"];
+	    }
+	}
+
+}
+

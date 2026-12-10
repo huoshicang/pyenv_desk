@@ -1,0 +1,13 @@
+build/bin
+node_modules
+frontend/dist
+
+# Tooling / OS
+.DS_Store
+.idea
+.commandcode
+*.log
+
+# Go
+*.test
+*.out

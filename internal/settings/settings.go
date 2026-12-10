@@ -1,0 +1,75 @@
+package settings
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	"pyenv-desk/internal/platform"
+)
+
+// Settings is the persisted application configuration.
+type Settings struct {
+	PyenvRoot string `json:"pyenvRoot"`
+	VenvsDir  string `json:"venvsDir"`
+	Theme     string `json:"theme"`
+}
+
+// Defaults returns settings pointing at the standard locations.
+func Defaults() Settings {
+	home, _ := os.UserHomeDir()
+	return Settings{
+		PyenvRoot: platform.DefaultPyenvRoot(),
+		VenvsDir:  platform.DefaultVenvsDir(home),
+		Theme:     "system",
+	}
+}
+
+func filePath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "pyenv-desk", "settings.json"), nil
+}
+
+// Load reads settings, falling back to defaults field by field.
+func Load() Settings {
+	s := Defaults()
+	p, err := filePath()
+	if err != nil {
+		return s
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return s
+	}
+	_ = json.Unmarshal(data, &s)
+	if s.PyenvRoot == "" {
+		s.PyenvRoot = platform.DefaultPyenvRoot()
+	}
+	if s.VenvsDir == "" {
+		home, _ := os.UserHomeDir()
+		s.VenvsDir = platform.DefaultVenvsDir(home)
+	}
+	if s.Theme == "" {
+		s.Theme = "system"
+	}
+	return s
+}
+
+// Save writes settings atomically to disk.
+func Save(s Settings) error {
+	p, err := filePath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(p, append(data, '\n'), 0o644)
+}

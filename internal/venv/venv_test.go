@@ -1,0 +1,100 @@
+package venv
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"pyenv-desk/internal/platform"
+)
+
+func TestReadVenvParsesConfig(t *testing.T) {
+	dir := t.TempDir()
+	cfg := "home = /base/bin\ninclude-system-site-packages = true\nversion = 3.12.0\n"
+	if err := os.WriteFile(filepath.Join(dir, "pyvenv.cfg"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	v := read(dir)
+	if v.Name != filepath.Base(dir) {
+		t.Fatalf("name = %q", v.Name)
+	}
+	if v.BaseVersion != "3.12.0" {
+		t.Fatalf("baseVersion = %q", v.BaseVersion)
+	}
+	if !v.SystemSite {
+		t.Fatalf("expected systemSite true")
+	}
+}
+
+func TestReadPackagesAndLink(t *testing.T) {
+	src := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(src, "demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "demo", "__init__.py"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dist := filepath.Join(src, "demo-1.0.dist-info")
+	if err := os.MkdirAll(dist, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dist, "top_level.txt"), []byte("demo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	pkgs, err := readPackages(src)
+	if err != nil {
+		t.Fatalf("readPackages: %v", err)
+	}
+	if len(pkgs) != 1 {
+		t.Fatalf("want 1 package, got %d", len(pkgs))
+	}
+	if pkgs[0].Name != "demo" || pkgs[0].Version != "1.0" || pkgs[0].DistInfo != "demo-1.0.dist-info" {
+		t.Fatalf("unexpected package: %+v", pkgs[0])
+	}
+
+	dst := t.TempDir()
+	if err := linkPackages(src, dst, []string{"demo"}); err != nil {
+		t.Fatalf("linkPackages: %v", err)
+	}
+	info, err := os.Lstat(filepath.Join(dst, "demo"))
+	if err != nil {
+		t.Fatalf("linked package missing: %v", err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("expected demo to be a symlink, mode=%v", info.Mode())
+	}
+	if _, err := os.Lstat(filepath.Join(dst, "demo-1.0.dist-info")); err != nil {
+		t.Fatalf("dist-info symlink missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "demo", "__init__.py")); err != nil {
+		t.Fatalf("symlink target not readable: %v", err)
+	}
+}
+
+func TestListFindsManagedVenv(t *testing.T) {
+	root := t.TempDir()
+	venvsDir := filepath.Join(root, "venvs")
+	target := filepath.Join(venvsDir, "demo")
+	py := platform.VenvPython(target)
+	if err := os.MkdirAll(filepath.Dir(py), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(py, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := "version = 3.14.0\n"
+	if err := os.WriteFile(filepath.Join(target, "pyvenv.cfg"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := &Manager{PyenvRoot: filepath.Join(root, "pyenv"), VenvsDir: venvsDir}
+	list := m.List()
+	if len(list) != 1 {
+		t.Fatalf("want 1 venv, got %d", len(list))
+	}
+	if list[0].Name != "demo" || list[0].BaseVersion != "3.14.0" {
+		t.Fatalf("unexpected venv: %+v", list[0])
+	}
+}

@@ -1,0 +1,327 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Sidebar, type Page } from "./components/Sidebar";
+import { StatusBar, type StatusMessage } from "./components/StatusBar";
+import { LogView } from "./components/LogView";
+import { Modal } from "./components/Modal";
+import { Icon } from "./components/Icon";
+import {
+  api,
+  EventsOn,
+  type AppSettings,
+  type JobDone,
+  type JobLog,
+  type PythonVersion,
+  type StatusInfo,
+  type VenvInfo,
+  type VenvRequest,
+} from "./lib/api";
+import { Pythons } from "./pages/Pythons";
+import { Virtualenvs } from "./pages/Virtualenvs";
+import { Settings } from "./pages/Settings";
+
+const PAGE_LABEL: Record<Page, string> = {
+  pythons: "Python 版本",
+  venvs: "虚拟环境",
+  settings: "设置",
+};
+
+interface JobState {
+  id: string;
+  kind: string;
+  title: string;
+  lines: string[];
+  running: boolean;
+  done: boolean;
+  error?: string;
+}
+
+const EMPTY_SETTINGS = {
+  pyenvRoot: "",
+  venvsDir: "",
+  theme: "system",
+} as AppSettings;
+
+export function App() {
+  const [page, setPage] = useState<Page>("pythons");
+  const [status, setStatus] = useState<StatusInfo | null>(null);
+  const [installed, setInstalled] = useState<PythonVersion[]>([]);
+  const [venvs, setVenvs] = useState<VenvInfo[]>([]);
+  const [settings, setSettings] = useState<AppSettings>(EMPTY_SETTINGS);
+  const [message, setMessage] = useState<StatusMessage | null>(null);
+  const [job, setJob] = useState<JobState | null>(null);
+
+  const timer = useRef<number | undefined>(undefined);
+  const onDoneRef = useRef<((ok: boolean, error?: string) => void) | null>(null);
+
+  const notify = useCallback((text: string, kind: StatusMessage["kind"]) => {
+    setMessage({ text, kind });
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setMessage(null), 4500);
+  }, []);
+
+  const loadAll = useCallback(async () => {
+    try {
+      setStatus(await api.status());
+    } catch {
+      /* ignore */
+    }
+    try {
+      setInstalled(await api.installed());
+    } catch {
+      setInstalled([]);
+    }
+    try {
+      setVenvs(await api.venvs());
+    } catch {
+      /* ignore */
+    }
+    try {
+      setSettings(await api.getSettings());
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAll();
+    return () => {
+      if (timer.current) window.clearTimeout(timer.current);
+    };
+  }, [loadAll]);
+
+  useEffect(() => {
+    const offLog = EventsOn("job:log", (data: JobLog) => {
+      setJob((prev) => {
+        if (!prev || !prev.running) return prev;
+        if (prev.id && data.jobId !== prev.id) return prev;
+        return { ...prev, lines: [...prev.lines, data.line] };
+      });
+    });
+    const offDone = EventsOn("job:done", (data: JobDone) => {
+      setJob((prev) => {
+        if (!prev) return prev;
+        if (prev.id && data.jobId !== prev.id) return prev;
+        return { ...prev, running: false, done: true, error: data.ok ? undefined : data.error || "失败" };
+      });
+      const cb = onDoneRef.current;
+      onDoneRef.current = null;
+      if (cb) cb(data.ok, data.error);
+    });
+    return () => {
+      offLog();
+      offDone();
+    };
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const theme = settings.theme;
+      const dark = theme === "dark" || (theme === "system" && media.matches);
+      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [settings.theme]);
+
+  const runJob = useCallback(
+    async (
+      kind: string,
+      title: string,
+      launcher: () => Promise<string>,
+      onDone?: (ok: boolean, error?: string) => void
+    ) => {
+      setJob({ id: "", kind, title, lines: [], running: true, done: false });
+      onDoneRef.current = onDone ?? null;
+      try {
+        const id = await launcher();
+        setJob((prev) => (prev ? { ...prev, id } : prev));
+      } catch (e) {
+        setJob((prev) => (prev ? { ...prev, running: false, done: true, error: String(e) } : prev));
+        onDoneRef.current = null;
+        onDone?.(false, String(e));
+      }
+    },
+    []
+  );
+
+  function handleInstall(version: string) {
+    runJob(
+      "install",
+      `正在安装 Python ${version}`,
+      () => api.installPython(version),
+      (ok, error) => {
+        notify(ok ? `已安装 Python ${version}` : error || `安装 ${version} 失败`, ok ? "ok" : "err");
+        loadAll();
+      }
+    );
+  }
+
+  function handleUninstall(version: string) {
+    runJob(
+      "uninstall",
+      `正在卸载 Python ${version}`,
+      () => api.uninstallPython(version),
+      (ok, error) => {
+        notify(ok ? `已卸载 Python ${version}` : error || `卸载 ${version} 失败`, ok ? "ok" : "err");
+        loadAll();
+      }
+    );
+  }
+
+  async function handleSetGlobal(version: string) {
+    try {
+      await api.setGlobal(version);
+      await loadAll();
+      notify(`全局 Python 已切换为 ${version}`, "ok");
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
+  async function handleSetLocal(dir: string, version: string) {
+    try {
+      await api.setLocal(dir, version);
+      notify(`已在 ${dir} 固定 ${version}`, "ok");
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
+  function handleCreateVenv(req: VenvRequest, activate: boolean) {
+    runJob(
+      "venv",
+      `正在创建 ${req.target}`,
+      () => api.createVenv(req),
+      (ok, error) => {
+        if (!ok) {
+          notify(error || "创建虚拟环境失败", "err");
+          return;
+        }
+        notify(
+          req.packages.length > 0
+            ? `虚拟环境已创建，软链继承 ${req.packages.length} 个包`
+            : "虚拟环境已创建",
+          "ok"
+        );
+        loadAll();
+        if (activate) {
+          api
+            .openTerminal(req.target)
+            .then(() => notify("已打开终端并激活虚拟环境", "ok"))
+            .catch((e) => notify(String(e), "err"));
+        }
+      }
+    );
+  }
+
+  async function handleDeleteVenv(path: string) {
+    try {
+      await api.deleteVenv(path);
+      await loadAll();
+      notify("虚拟环境已删除", "ok");
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
+  async function handleSaveSettings(next: AppSettings) {
+    try {
+      await api.saveSettings(next);
+      setSettings(next);
+      notify("设置已保存", "ok");
+      await loadAll();
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
+  return (
+    <div className="app">
+      <Sidebar
+        page={page}
+        onNavigate={setPage}
+        status={status}
+        versions={installed.length}
+        venvs={venvs.length}
+      />
+      <main className="main">
+        <header className="topbar">
+          <div className="crumb">
+            <span className="ancestor">pyenv desk</span>
+            <span className="sep">/</span>
+            <span className="current">{PAGE_LABEL[page]}</span>
+          </div>
+        </header>
+
+        <div className="content">
+          <div className="content-inner">
+            {page === "pythons" && (
+              <Pythons
+                status={status}
+                installed={installed}
+                busy={!!job?.running}
+                onRefresh={loadAll}
+                onInstall={handleInstall}
+                onUninstall={handleUninstall}
+                onSetGlobal={handleSetGlobal}
+                onSetLocal={handleSetLocal}
+              />
+            )}
+            {page === "venvs" && (
+              <Virtualenvs
+                venvs={venvs}
+                installed={installed}
+                settings={settings}
+                busy={!!job?.running}
+                onRefresh={loadAll}
+                onCreate={handleCreateVenv}
+                onDelete={handleDeleteVenv}
+              />
+            )}
+            {page === "settings" && (
+              <Settings
+                settings={settings}
+                status={status}
+                onSave={handleSaveSettings}
+                notify={notify}
+              />
+            )}
+          </div>
+        </div>
+
+        <StatusBar message={message} platform={status?.platform} />
+      </main>
+
+      {job && (
+        <Modal
+          title={job.title}
+          subtitle={
+            job.running ? "运行中 —— 下方实时输出。" : job.error ? "已完成，但有错误。" : "已完成。"
+          }
+          onClose={() => setJob(null)}
+          wide
+          footer={
+            <>
+              {job.running && <span className="spinner" style={{ marginRight: "auto" }} />}
+              <button className="btn ghost" onClick={() => setJob(null)}>
+                {job.running ? "隐藏" : "关闭"}
+              </button>
+            </>
+          }
+        >
+          {job.error && (
+            <div className="alert">
+              <Icon name="alert" size={16} />
+              <div className="alert-body">{job.error}</div>
+            </div>
+          )}
+          <LogView lines={job.lines} running={job.running} />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,78 @@
+# pyenv desk
+
+A desktop client for [pyenv](https://github.com/pyenv/pyenv) and virtual environments,
+with a compact, Magpie-inspired UI. Built with **Go + Wails v2 + React + TypeScript**.
+
+## Features
+
+- **Install / switch / uninstall Python** — list installed interpreters, install any
+  version pyenv offers (streamed build log), set the global version, write `.python-version`
+  into a project folder, and remove versions (global is protected).
+- **Virtual environments** — create a venv from a pyenv interpreter *or an existing
+  virtualenv*; pick individual packages to inherit and they are **symlinked** into the new
+  environment (no blanket `--system-site-packages`). Compiled companions such as
+  `_cffi_backend.cpython-*.so` are linked along with their distribution.
+- **Activate** — a GUI can't mutate your shell, so activation copies the `source …/activate`
+  command or opens a terminal with the venv already activated.
+- **Settings** — custom pyenv root and venvs directory, light/dark/system theme, and
+  optional one-time shell integration (`pyenv init`).
+- **Cross-platform paths** — macOS/Linux (`bin/python`, `source activate`) and Windows
+  (`python.exe`, `Scripts\activate.bat`, `pyenv.bat` via `cmd /c`, PowerShell profile).
+
+## Requirements
+
+- Go 1.21+
+- Node.js 18+
+- The [Wails CLI](https://wails.io/docs/gettingstarted/installation):
+  `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
+- `pyenv` on your `PATH` or at `~/.pyenv` (Windows: `~/.pyenv/pyenv-win`)
+
+## Develop
+
+```sh
+wails dev
+```
+
+## Build
+
+```sh
+wails build
+```
+
+The app is written to `build/bin/pyenv-desk.app` (macOS) / `build/bin/pyenv-desk`
+(Linux/Windows).
+
+## Test
+
+```sh
+go test ./...
+```
+
+Unit tests use a fake command runner. To exercise the real `pyenv` and create a real
+virtualenv:
+
+```sh
+PYENVDESK_INTEGRATION=1 go test ./internal/pyenv ./internal/venv -v
+```
+
+## Layout
+
+```
+app.go                     Wails bindings (Status, Installed, Install, Venvs, …)
+main.go                    window + embedded frontend
+internal/execx             testable command runner (run / stream)
+internal/platform          OS paths, activate commands, defaults
+internal/pyenv             detect + wrap the pyenv CLI
+internal/venv              create / list / delete virtualenvs
+internal/shell             open terminal, shell rc snippet
+internal/settings          persisted config
+frontend/src               React UI (Magpie design tokens in styles/tokens.css)
+```
+
+## Notes
+
+- Long operations (install, create venv) run as background jobs and stream their output to
+  the UI over Wails events.
+- Settings live in the OS config dir (e.g. `~/Library/Application Support/pyenv-desk`).
+- "Activate" intentionally does not edit shell state; use the copied command or the
+  **Open in Terminal** action.
