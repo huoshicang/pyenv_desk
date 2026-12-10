@@ -42,6 +42,21 @@ wails build
 The app is written to `build/bin/pyenv-desk.app` (macOS) / `build/bin/pyenv-desk`
 (Linux/Windows).
 
+Cross-compile all three release targets from a Mac:
+
+```sh
+wails build -clean -platform darwin/arm64     # Apple 芯片
+wails build -platform darwin/amd64            # Intel
+wails build -platform windows/amd64           # Windows x64
+```
+
+Packaged artifacts land in `build/dist/` (DMG for macOS, zip for Windows).
+
+## Website
+
+`website/index.html` is the landing page — a single self-contained file with no build
+step. Open it directly or serve the folder with any static host.
+
 ## Test
 
 ```sh
