@@ -29,11 +29,8 @@ func DetectManageInfo() ManageInfo {
 			return ManageInfo{Kind: "brew", Root: root}
 		}
 	}
-	for _, bin := range platform.PyenvCandidates(root) {
-		if !strings.Contains(bin, "Cellar") && !strings.Contains(bin, "homebrew") {
-			continue
-		}
-		if info, err := os.Stat(bin); err == nil && !info.IsDir() {
+	if bin := platform.ResolveExecutable("pyenv"); bin != "" {
+		if strings.Contains(bin, "Cellar") || strings.Contains(bin, "homebrew") {
 			return ManageInfo{Kind: "brew", Root: root}
 		}
 	}

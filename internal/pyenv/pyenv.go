@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 
@@ -40,20 +39,9 @@ func Detect(r execx.Runner, rootOverride string) (*Client, error) {
 		root = platform.DefaultPyenvRoot()
 	}
 
-	bin := ""
-	for _, p := range platform.PyenvCandidates(root) {
-		if info, err := os.Stat(p); err == nil && !info.IsDir() {
-			bin = p
-			break
-		}
-	}
+	bin := platform.ResolveExecutable("pyenv")
 	if bin == "" {
-		if lp, err := exec.LookPath("pyenv"); err == nil {
-			bin = lp
-		}
-	}
-	if bin == "" {
-		return nil, fmt.Errorf("未找到 pyenv（已检查 %s、/opt/homebrew/bin/pyenv、PATH）", platform.PyenvBin(root))
+		return nil, fmt.Errorf("未找到 pyenv（已通过 PATH 与登录 shell 查找）")
 	}
 
 	c := &Client{Runner: r, Bin: bin, Root: root}

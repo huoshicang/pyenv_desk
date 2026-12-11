@@ -1,4 +1,12 @@
-## pyenv desk 0.2.6
+## pyenv desk 0.2.7
+
+- pyenv / brew 的查找改为**命令行**：通过登录 shell 的 `whence -p` / `type -P` 解析，不再枚举候选目录
+- Python 版本列表使用 `pyenv versions --bare`，根目录使用 `pyenv root`
+- 未找到 pyenv 时提示更明确
+
+---
+
+### 0.2.6
 
 - 安全：卸载 git 安装的 pyenv 时，如果 `versions` 里还有 Python 版本，会**拒绝删除**以避免误删
 - 其余同 0.2.5

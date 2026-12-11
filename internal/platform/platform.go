@@ -1,11 +1,13 @@
 package platform
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // IsWindows reports whether the host is Windows.
@@ -64,36 +66,63 @@ func DefaultVenvsDir(home string) string {
 	return filepath.Join(home, ".pyenv-desk", "venvs")
 }
 
-// BrewPath returns the Homebrew executable, checking PATH and common prefixes.
-// GUI apps launched from Finder do not get /opt/homebrew/bin on PATH.
-func BrewPath() string {
-	if p, err := exec.LookPath("brew"); err == nil {
+// ResolveExecutable finds a command via PATH, then via the user's login shell.
+// The GUI app does not inherit the shell PATH, so `zsh -lc 'command -v …'`
+// is the reliable command-line way to locate pyenv/brew.
+func ResolveExecutable(name string) string {
+	if p, err := exec.LookPath(name); err == nil {
 		return p
 	}
-	for _, p := range []string{"/opt/homebrew/bin/brew", "/usr/local/bin/brew"} {
-		if info, err := os.Stat(p); err == nil && !info.IsDir() {
-			return p
+	return loginShellLookPath(name)
+}
+
+func loginShellLookPath(name string) string {
+	if runtime.GOOS == "windows" {
+		return ""
+	}
+	if name == "" || strings.ContainsAny(name, " \t;/|&$`\\\"'") {
+		return ""
+	}
+	shell := os.Getenv("SHELL")
+	if shell == "" {
+		if runtime.GOOS == "darwin" {
+			shell = "/bin/zsh"
+		} else {
+			shell = "/bin/bash"
+		}
+	}
+	base := filepath.Base(shell)
+	var script string
+	switch {
+	case strings.Contains(base, "zsh"):
+		script = "whence -p " + name
+	case strings.Contains(base, "bash"):
+		script = "type -P " + name
+	default:
+		script = "command -v " + name
+	}
+	// -lc covers /etc/paths.d (Homebrew); -ilc also sources .zshrc for PATH.
+	for _, flag := range []string{"-lc", "-ilc"} {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		out, err := exec.CommandContext(ctx, shell, flag, script).Output()
+		cancel()
+		if err != nil {
+			continue
+		}
+		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+		for i := len(lines) - 1; i >= 0; i-- {
+			line := strings.TrimSpace(lines[i])
+			if strings.HasPrefix(line, "/") {
+				return line
+			}
 		}
 	}
 	return ""
 }
 
-// PyenvCandidates lists plausible pyenv binaries for a root.
-func PyenvCandidates(root string) []string {
-	out := make([]string, 0, 4)
-	if root != "" {
-		out = append(out, PyenvBin(root))
-	}
-	if IsWindows() {
-		return out
-	}
-	home, _ := os.UserHomeDir()
-	out = append(out,
-		"/opt/homebrew/bin/pyenv",
-		"/usr/local/bin/pyenv",
-		filepath.Join(home, ".pyenv", "bin", "pyenv"),
-	)
-	return out
+// BrewPath returns the Homebrew executable.
+func BrewPath() string {
+	return ResolveExecutable("brew")
 }
 
 // LooksLikePyenvRoot reports whether p looks like a pyenv root rather than its
