@@ -6,6 +6,11 @@
   "frontend:build": "npm run build",
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
+  "info": {
+    "productName": "pyenv desk",
+    "productVersion": "0.2.0",
+    "companyName": "pyenv desk"
+  },
   "author": {
     "name": "离无歌",
     "email": "2717334980@qq.com"

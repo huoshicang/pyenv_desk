@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    name: macOS (arm64 + amd64)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set version
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then VERSION="dev"; fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          node scripts/set-version.mjs "$VERSION"
+
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+
+      - name: Build arm64
+        shell: bash
+        run: |
+          WAILS="$(go env GOPATH)/bin/wails"
+          "$WAILS" build -clean -platform darwin/arm64 -ldflags "-X main.Version=$VERSION"
+          mkdir -p build/dist
+          stage="$(mktemp -d)"
+          cp -R build/bin/pyenv-desk.app "$stage/pyenv-desk.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -quiet -volname "pyenv desk" -srcfolder "$stage" -ov -format UDZO \
+            "build/dist/pyenv-desk-$VERSION-macos-arm64.dmg"
+          rm -rf "$stage"
+
+      - name: Build amd64
+        shell: bash
+        run: |
+          WAILS="$(go env GOPATH)/bin/wails"
+          "$WAILS" build -clean -platform darwin/amd64 -ldflags "-X main.Version=$VERSION"
+          stage="$(mktemp -d)"
+          cp -R build/bin/pyenv-desk.app "$stage/pyenv-desk.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -quiet -volname "pyenv desk" -srcfolder "$stage" -ov -format UDZO \
+            "build/dist/pyenv-desk-$VERSION-macos-amd64.dmg"
+          rm -rf "$stage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    name: Windows (amd64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set version
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^v',''
+          if ($env:GITHUB_REF_TYPE -ne 'tag') { $version = 'dev' }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          node scripts/set-version.mjs $version
+
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+
+      - name: Build and zip
+        shell: pwsh
+        run: |
+          $wails = Join-Path (go env GOPATH) "bin/wails.exe"
+          & $wails build -clean -platform windows/amd64 -ldflags "-X main.Version=$env:VERSION"
+          New-Item -ItemType Directory -Force build/dist | Out-Null
+          Compress-Archive -Path build/bin/* -DestinationPath "build/dist/pyenv-desk-$env:VERSION-windows-amd64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish Release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: List artifacts
+        run: find artifacts -type f -print
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/**/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

@@ -67,6 +67,17 @@ wails build -platform windows/amd64           # Windows x64
 
 Packaged artifacts land in `build/dist/` (DMG for macOS, zip for Windows).
 
+## Release
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds macOS
+(arm64 + amd64) DMGs and a Windows zip on GitHub runners, then publishes a GitHub
+Release with those files attached.
+
+```sh
+git tag -a v0.2.0 -m "v0.2.0"
+git push origin main --follow-tags
+```
+
 ## Website
 
 `docs/index.html` is the landing page — a single self-contained file with no build
