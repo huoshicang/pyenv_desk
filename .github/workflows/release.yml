@@ -21,6 +21,8 @@ permissions:
 
 env:
   WAILS_VERSION: v2.17.2
+  # publish job 没有 checkout，gh 需要显式的仓库上下文。
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   prepare:
