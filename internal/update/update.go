@@ -1,6 +1,7 @@
 package update
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -58,16 +59,37 @@ var (
 	tagPattern     = regexp.MustCompile(`<[^>]+>`)
 )
 
-// Check tries the configured feed, then the built-in fallbacks, and compares
-// the first successful response to the current version.
+// Check races the configured feed and the built-in fallbacks, returning the
+// first successful response. This avoids waiting on a slow/blocked host.
 func Check(current, feed string) (Info, error) {
+	feeds := orderedFeeds(feed)
+	if len(feeds) == 0 {
+		return Info{Current: current}, fmt.Errorf("没有可用的更新源")
+	}
+
+	type result struct {
+		info Info
+		err  error
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	results := make(chan result, len(feeds))
+	for _, f := range feeds {
+		go func(f string) {
+			info, err := fetch(ctx, current, f)
+			results <- result{info: info, err: err}
+		}(f)
+	}
+
 	var lastErr error
-	for _, f := range orderedFeeds(feed) {
-		info, err := fetch(current, f)
-		if err == nil {
-			return info, nil
+	for range feeds {
+		r := <-results
+		if r.err == nil {
+			cancel()
+			return r.info, nil
 		}
-		lastErr = err
+		lastErr = r.err
 	}
 	if lastErr == nil {
 		lastErr = fmt.Errorf("没有可用的更新源")
@@ -92,9 +114,9 @@ func orderedFeeds(feed string) []string {
 	return out
 }
 
-func fetch(current, feed string) (Info, error) {
+func fetch(ctx context.Context, current, feed string) (Info, error) {
 	info := Info{Current: current}
-	req, err := http.NewRequest(http.MethodGet, feed, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feed, nil)
 	if err != nil {
 		return info, err
 	}

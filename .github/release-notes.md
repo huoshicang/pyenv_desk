@@ -1,4 +1,11 @@
-## pyenv desk 0.2.2
+## pyenv desk 0.2.3
+
+- 更新检查改为**并发请求**（项目站点 / GitHub API / Atom），谁先成功用谁，避免被慢源拖住
+- 其余同 0.2.2
+
+---
+
+### 0.2.2
 
 - 修复：更新检查在网络波动时超时（自动尝试项目站点 manifest → GitHub API → Atom）
 - 默认更新源改为项目站点 `https://pyenv.tututu.icu/version.json`
