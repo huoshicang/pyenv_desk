@@ -203,7 +203,7 @@ jobs:
         run: |
           wails build -clean -platform windows/amd64 -ldflags "-X main.Version=$VERSION"
           mkdir -p dist
-          (cd build/bin && 7z a -tzip "../dist/pyenv-desk-${VERSION}-windows-amd64.zip" ./*)
+          (cd build/bin && 7z a -tzip "../../dist/pyenv-desk-${VERSION}-windows-amd64.zip" ./*)
           ls -lh dist
 
       - name: 生成稳定文件名
