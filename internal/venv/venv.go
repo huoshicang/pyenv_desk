@@ -175,7 +175,72 @@ func (m *Manager) Delete(path string) error {
 
 // ActivateCommand returns the shell command that activates the venv.
 func (m *Manager) ActivateCommand(path string) string {
+	activate := filepath.Join(path, "bin", "activate")
+	if platform.IsWindows() {
+		activate = filepath.Join(path, "Scripts", "activate.bat")
+	}
+	if !fileExists(activate) {
+		if info, err := os.Stat(filepath.Join(path, "conda-meta")); err == nil && info.IsDir() {
+			if platform.IsWindows() {
+				return `conda activate "` + path + `"`
+			}
+			return "conda activate " + quote(path)
+		}
+	}
 	return platform.ActivateCommand(path)
+}
+
+// IsEnvDir reports whether path is a virtualenv root (venv or conda).
+func IsEnvDir(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	if fileExists(filepath.Join(path, "pyvenv.cfg")) {
+		return true
+	}
+	if !fileExists(platform.VenvPython(path)) {
+		return false
+	}
+	if info, err := os.Stat(filepath.Join(path, "conda-meta")); err == nil && info.IsDir() {
+		return true
+	}
+	_, err = findSitePackages(path)
+	return err == nil
+}
+
+// ResolveEnvDir finds the actual environment root when the user picks a project
+// folder (with .venv/venv), a bin/ directory, or the environment itself.
+func ResolveEnvDir(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	if IsEnvDir(abs) {
+		return abs, nil
+	}
+	for _, name := range []string{".venv", "venv", "env", ".env", "virtualenv"} {
+		child := filepath.Join(abs, name)
+		if info, err := os.Stat(child); err == nil && info.IsDir() && IsEnvDir(child) {
+			return child, nil
+		}
+	}
+	p := abs
+	for i := 0; i < 4; i++ {
+		parent := filepath.Dir(p)
+		if parent == p {
+			break
+		}
+		if IsEnvDir(parent) {
+			return parent, nil
+		}
+		p = parent
+	}
+	return "", fmt.Errorf("不是虚拟环境目录（没有找到 pyvenv.cfg 或 conda-meta）。如果你选的是项目根目录，请选择其中的 .venv")
+}
+
+func quote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 func read(path string) Venv {
@@ -193,6 +258,9 @@ func read(path string) Venv {
 				v.SystemSite = strings.EqualFold(strings.TrimSpace(val), "true")
 			}
 		}
+	}
+	if v.BaseVersion == "" {
+		v.BaseVersion = detectBaseVersion(path)
 	}
 	if sp, err := findSitePackages(path); err == nil {
 		if entries, err := os.ReadDir(sp); err == nil {
@@ -393,6 +461,21 @@ func isDocOrExt(name string) bool {
 		strings.HasSuffix(lower, ".dylib") ||
 		strings.HasSuffix(lower, ".txt") ||
 		strings.HasSuffix(lower, ".md")
+}
+
+func detectBaseVersion(path string) string {
+	matches, _ := filepath.Glob(filepath.Join(path, "lib", "python*"))
+	sort.Strings(matches)
+	for _, m := range matches {
+		info, err := os.Stat(m)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		if v := strings.TrimPrefix(filepath.Base(m), "python"); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func makeLink(src, dst string, isDir bool) error {

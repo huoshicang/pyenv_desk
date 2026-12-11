@@ -20,7 +20,7 @@ import (
 )
 
 // Version is the application version, overridable with -ldflags "-X main.Version=...".
-var Version = "0.2.3"
+var Version = "0.2.4"
 
 // Status describes the detected environment.
 type Status struct {
@@ -268,22 +268,16 @@ func (a *App) DeleteVenv(path string) error {
 
 // ImportVenv adds an existing virtualenv folder to the managed list.
 func (a *App) ImportVenv(path string) error {
-	abs, err := filepath.Abs(path)
+	resolved, err := venv.ResolveEnvDir(path)
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(abs, "pyvenv.cfg")); err != nil {
-		return fmt.Errorf("不是有效的虚拟环境目录（缺少 pyvenv.cfg）")
-	}
-	if _, err := os.Stat(platform.VenvPython(abs)); err != nil {
-		return fmt.Errorf("该目录里找不到 Python 解释器")
-	}
 	for _, p := range a.settings.ImportedVenvs {
-		if p == abs {
+		if p == resolved {
 			return nil
 		}
 	}
-	a.settings.ImportedVenvs = append(a.settings.ImportedVenvs, abs)
+	a.settings.ImportedVenvs = append(a.settings.ImportedVenvs, resolved)
 	if err := settings.Save(a.settings); err != nil {
 		return err
 	}

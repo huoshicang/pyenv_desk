@@ -247,7 +247,7 @@ export function App() {
   }
 
   async function handleImportVenv() {
-    const dir = await api.chooseDirectory("选择现有虚拟环境目录");
+    const dir = await api.chooseDirectory("选择虚拟环境目录（如项目下的 .venv）");
     if (!dir) return;
     try {
       await api.importVenv(dir);

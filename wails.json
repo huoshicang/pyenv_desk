@@ -8,7 +8,7 @@
   "frontend:dev:serverUrl": "auto",
   "info": {
     "productName": "pyenv desk",
-    "productVersion": "0.2.3",
+    "productVersion": "0.2.4",
     "companyName": "pyenv desk"
   },
   "author": {

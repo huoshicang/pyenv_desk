@@ -101,6 +101,48 @@ func TestListIncludesImported(t *testing.T) {
 	}
 }
 
+func TestResolveEnvDir(t *testing.T) {
+	root := t.TempDir()
+	env := filepath.Join(root, ".venv")
+	if err := os.MkdirAll(filepath.Join(env, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(env, "bin", "python"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(env, "pyvenv.cfg"), []byte("version = 3.12.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := ResolveEnvDir(root); err != nil || got != env {
+		t.Fatalf("project root -> %q, %v (want %q)", got, err, env)
+	}
+	if got, err := ResolveEnvDir(filepath.Join(env, "bin")); err != nil || got != env {
+		t.Fatalf("bin dir -> %q, %v (want %q)", got, err, env)
+	}
+
+	conda := filepath.Join(root, "conda-env")
+	if err := os.MkdirAll(filepath.Join(conda, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(conda, "bin", "python"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(conda, "conda-meta"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !IsEnvDir(conda) {
+		t.Fatalf("conda env should be recognized")
+	}
+	if got, err := ResolveEnvDir(conda); err != nil || got != conda {
+		t.Fatalf("conda -> %q, %v (want %q)", got, err, conda)
+	}
+
+	if _, err := ResolveEnvDir(t.TempDir()); err == nil {
+		t.Fatalf("expected an error for a non-env directory")
+	}
+}
+
 func TestListFindsManagedVenv(t *testing.T) {
 	root := t.TempDir()
 	venvsDir := filepath.Join(root, "venvs")

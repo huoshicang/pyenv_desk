@@ -53,8 +53,26 @@ func TestRealCreate(t *testing.T) {
 	}
 }
 
-// TestRealSelectiveInheritance inherits only chosen packages via symlink and
-// checks they import while an unselected package is absent.
+// TestResolveRealProject resolves a real project folder (e.g. PyCharm's
+// ./<project> with .venv). Set PYENVDESK_PROJECT_DIR to run it.
+func TestResolveRealProject(t *testing.T) {
+	if os.Getenv("PYENVDESK_INTEGRATION") == "" {
+		t.Skip("set PYENVDESK_INTEGRATION=1 to run")
+	}
+	project := os.Getenv("PYENVDESK_PROJECT_DIR")
+	if project == "" {
+		t.Skip("set PYENVDESK_PROJECT_DIR to a project folder")
+	}
+	got, err := ResolveEnvDir(project)
+	if err != nil {
+		t.Fatalf("ResolveEnvDir(%s): %v", project, err)
+	}
+	if !IsEnvDir(got) {
+		t.Fatalf("resolved path is not an env: %s", got)
+	}
+	t.Logf("%s -> %s", project, got)
+}
+
 func TestRealSelectiveInheritance(t *testing.T) {
 	if os.Getenv("PYENVDESK_INTEGRATION") == "" {
 		t.Skip("set PYENVDESK_INTEGRATION=1 to run against the real pyenv")
