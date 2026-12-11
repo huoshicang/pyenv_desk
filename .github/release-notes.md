@@ -1,0 +1,20 @@
+## pyenv desk 0.2.0
+
+- 界面中文化，沿用 Magpie 桌面主题（明 / 暗）
+- pyenv 安装、更新、卸载（自动识别 Homebrew / git）
+- Python 版本安装、切换全局、设为本地、卸载
+- 虚拟环境：新建、导入现有环境、按需软链继承包
+- 应用版本与更新检查
+- 修复 macOS 全屏
+
+### 安装
+
+- **macOS**：下载对应架构的 DMG（Apple 芯片选 `arm64`，Intel 选 `amd64`），
+  打开后把 `pyenv desk.app` 拖入 Applications。
+- **Windows**：解压 `pyenv-desk-windows-amd64.zip`，运行 `pyenv-desk.exe`。
+
+首次启动若提示“无法验证开发者”，到「系统设置 → 隐私与安全性」选择“仍要打开”。
+
+### 校验
+
+下载目录中的 `SHA256SUMS.txt` 可用于校验安装包完整性。
