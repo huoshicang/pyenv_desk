@@ -281,3 +281,33 @@ jobs:
           gh release upload "$TAG" dist/SHA256SUMS.txt --clobber
           # 最后一步才把草稿转正式：构建失败时 releases/latest 不会指向空资产。
           gh release edit "$TAG" --draft=false --latest
+
+      - name: 更新站点版本清单
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site
+          cd site
+          node -e '
+            const fs = require("fs");
+            const version = process.env.VERSION;
+            const data = {
+              version,
+              url: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/tag/v${version}`,
+              notes: `pyenv desk v${version}`
+            };
+            fs.writeFileSync("docs/version.json", JSON.stringify(data, null, 2) + "\n");
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/version.json
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m "chore: 更新版本清单 v$VERSION"
+          git push origin HEAD:main || {
+            git pull --rebase origin main
+            git push origin HEAD:main
+          }

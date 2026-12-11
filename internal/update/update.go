@@ -2,12 +2,23 @@ package update
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
+	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// DefaultFeed is the app's own update manifest, hosted on the project site.
+const DefaultFeed = "https://pyenv.tututu.icu/version.json"
+
+// apiFeed is the GitHub API fallback; atomFeed lives on github.com and is the
+// last resort (some networks reach api.github.com but not github.com).
+const apiFeed = "https://api.github.com/repos/huoshicang/pyenv_desk/releases/latest"
+const atomFeed = "https://github.com/huoshicang/pyenv_desk/releases.atom"
 
 // Info is the result of an update check.
 type Info struct {
@@ -19,7 +30,7 @@ type Info struct {
 	Notes      string `json:"notes"`
 }
 
-// manifest accepts either this app's own manifest shape or GitHub's
+// manifest accepts this app's own manifest shape or GitHub's
 // "releases/latest" response.
 type manifest struct {
 	Version string `json:"version"`
@@ -30,63 +41,152 @@ type manifest struct {
 	Body    string `json:"body"`
 }
 
-// Check fetches the feed and compares it to the current version.
+type atomDocument struct {
+	Entries []atomEntry `xml:"entry"`
+}
+
+type atomEntry struct {
+	Title string `xml:"title"`
+	Links []struct {
+		Href string `xml:"href,attr"`
+	} `xml:"link"`
+	Content string `xml:"content"`
+}
+
+var (
+	versionPattern = regexp.MustCompile(`v?(\d+\.\d+(?:\.\d+)?)`)
+	tagPattern     = regexp.MustCompile(`<[^>]+>`)
+)
+
+// Check tries the configured feed, then the built-in fallbacks, and compares
+// the first successful response to the current version.
 func Check(current, feed string) (Info, error) {
-	info := Info{Current: current}
-	feed = strings.TrimSpace(feed)
-	if feed == "" {
-		return info, nil
+	var lastErr error
+	for _, f := range orderedFeeds(feed) {
+		info, err := fetch(current, f)
+		if err == nil {
+			return info, nil
+		}
+		lastErr = err
 	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("没有可用的更新源")
+	}
+	return Info{Current: current}, fmt.Errorf("无法连接更新服务器：%w", lastErr)
+}
+
+func orderedFeeds(feed string) []string {
+	feed = strings.TrimSpace(feed)
+	seen := map[string]bool{}
+	out := make([]string, 0, 4)
+	add := func(f string) {
+		if f != "" && !seen[f] {
+			seen[f] = true
+			out = append(out, f)
+		}
+	}
+	add(feed)
+	add(DefaultFeed)
+	add(apiFeed)
+	add(atomFeed)
+	return out
+}
+
+func fetch(current, feed string) (Info, error) {
+	info := Info{Current: current}
 	req, err := http.NewRequest(http.MethodGet, feed, nil)
 	if err != nil {
 		return info, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Accept", "application/json, application/atom+xml, application/xml;q=0.9, */*;q=0.8")
 	req.Header.Set("User-Agent", "pyenv-desk")
 
-	client := &http.Client{Timeout: 12 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return info, err
 	}
 	defer resp.Body.Close()
+
 	switch resp.StatusCode {
 	case http.StatusOK:
-		// continue
 	case http.StatusNotFound:
-		return info, fmt.Errorf("更新源没有可用版本（可能尚未发布 Release）")
+		return info, fmt.Errorf("%s: 没有可用版本（404）", feed)
 	case http.StatusForbidden:
-		return info, fmt.Errorf("更新源拒绝了请求（可能是 GitHub API 限流，稍后再试）")
+		return info, fmt.Errorf("%s: 请求被拒绝（403，可能被限流）", feed)
 	default:
-		return info, fmt.Errorf("更新源返回 HTTP %d", resp.StatusCode)
+		return info, fmt.Errorf("%s: HTTP %d", feed, resp.StatusCode)
 	}
 
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return info, err
+	}
+	if strings.HasPrefix(strings.TrimSpace(string(body)), "<") {
+		return parseAtom(current, body)
+	}
+	return parseManifest(current, body)
+}
+
+func parseManifest(current string, body []byte) (Info, error) {
+	info := Info{Current: current}
 	var m manifest
-	if err := json.NewDecoder(resp.Body).Decode(&m); err != nil {
+	if err := json.Unmarshal(body, &m); err != nil {
 		return info, fmt.Errorf("无法解析更新源: %w", err)
 	}
-
 	latest := m.Version
 	if latest == "" {
 		latest = m.TagName
 	}
-	url := m.URL
+	// Prefer GitHub's web URL; the API's "url" points at the API itself.
+	url := m.HTMLURL
 	if url == "" {
-		url = m.HTMLURL
+		url = m.URL
 	}
 	notes := m.Notes
 	if notes == "" {
 		notes = m.Body
 	}
+	return finalize(info, latest, url, notes), nil
+}
 
+func parseAtom(current string, body []byte) (Info, error) {
+	info := Info{Current: current}
+	var doc atomDocument
+	if err := xml.Unmarshal(body, &doc); err != nil {
+		return info, fmt.Errorf("无法解析 Atom: %w", err)
+	}
+	if len(doc.Entries) == 0 {
+		return info, fmt.Errorf("更新源没有发布记录")
+	}
+	entry := doc.Entries[0]
+	latest := ""
+	if m := versionPattern.FindStringSubmatch(entry.Title); len(m) > 1 {
+		latest = m[1]
+	}
+	if latest == "" {
+		return info, fmt.Errorf("更新源没有版本号")
+	}
+	url := ""
+	for _, l := range entry.Links {
+		if l.Href != "" {
+			url = l.Href
+			break
+		}
+	}
+	notes := strings.TrimSpace(tagPattern.ReplaceAllString(entry.Content, ""))
+	return finalize(info, latest, url, notes), nil
+}
+
+func finalize(info Info, latest, url, notes string) Info {
 	info.Configured = true
 	info.Latest = strings.TrimPrefix(strings.TrimSpace(latest), "v")
 	info.URL = url
 	info.Notes = notes
 	if info.Latest != "" {
-		info.HasUpdate = Compare(info.Latest, strings.TrimPrefix(current, "v")) > 0
+		info.HasUpdate = Compare(info.Latest, strings.TrimPrefix(info.Current, "v")) > 0
 	}
-	return info, nil
+	return info
 }
 
 // Compare returns 1 if a > b, -1 if a < b, and 0 when equal.

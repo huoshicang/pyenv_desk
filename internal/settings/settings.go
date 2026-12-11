@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"pyenv-desk/internal/platform"
+	"pyenv-desk/internal/update"
 )
 
 // Settings is the persisted application configuration.
@@ -24,7 +25,7 @@ func Defaults() Settings {
 		PyenvRoot:  platform.DefaultPyenvRoot(),
 		VenvsDir:   platform.DefaultVenvsDir(home),
 		Theme:      "system",
-		UpdateFeed: "https://api.github.com/repos/huoshicang/pyenv_desk/releases/latest",
+		UpdateFeed: update.DefaultFeed,
 	}
 }
 
@@ -48,6 +49,11 @@ func Load() Settings {
 		return s
 	}
 	_ = json.Unmarshal(data, &s)
+	// Move the old default (api.github.com) to the project site manifest.
+	const legacyFeed = "https://api.github.com/repos/huoshicang/pyenv_desk/releases/latest"
+	if s.UpdateFeed == "" || s.UpdateFeed == legacyFeed {
+		s.UpdateFeed = update.DefaultFeed
+	}
 	if s.PyenvRoot == "" {
 		s.PyenvRoot = platform.DefaultPyenvRoot()
 	}

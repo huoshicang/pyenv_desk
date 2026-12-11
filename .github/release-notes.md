@@ -1,4 +1,13 @@
-## pyenv desk 0.2.1
+## pyenv desk 0.2.2
+
+- 修复：更新检查在网络波动时超时（自动尝试项目站点 manifest → GitHub API → Atom）
+- 默认更新源改为项目站点 `https://pyenv.tututu.icu/version.json`
+- 更新失败时给出更明确的提示
+- 下载页链接优先使用 GitHub 网页地址
+
+---
+
+### 0.2.1
 
 - 修复：Homebrew 安装的 pyenv 在从 Finder 启动时检测不到（GUI 的 PATH 不含 `/opt/homebrew/bin`）
 - 修复：pyenv 根目录误选为 `~/.pyenv/versions` 时自动纠正为 `~/.pyenv`
