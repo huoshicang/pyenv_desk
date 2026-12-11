@@ -2,6 +2,7 @@ package platform
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -61,4 +62,58 @@ func PyenvBin(root string) string {
 // DefaultVenvsDir is where venvs created by this app are stored.
 func DefaultVenvsDir(home string) string {
 	return filepath.Join(home, ".pyenv-desk", "venvs")
+}
+
+// BrewPath returns the Homebrew executable, checking PATH and common prefixes.
+// GUI apps launched from Finder do not get /opt/homebrew/bin on PATH.
+func BrewPath() string {
+	if p, err := exec.LookPath("brew"); err == nil {
+		return p
+	}
+	for _, p := range []string{"/opt/homebrew/bin/brew", "/usr/local/bin/brew"} {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p
+		}
+	}
+	return ""
+}
+
+// PyenvCandidates lists plausible pyenv binaries for a root.
+func PyenvCandidates(root string) []string {
+	out := make([]string, 0, 4)
+	if root != "" {
+		out = append(out, PyenvBin(root))
+	}
+	if IsWindows() {
+		return out
+	}
+	home, _ := os.UserHomeDir()
+	out = append(out,
+		"/opt/homebrew/bin/pyenv",
+		"/usr/local/bin/pyenv",
+		filepath.Join(home, ".pyenv", "bin", "pyenv"),
+	)
+	return out
+}
+
+// LooksLikePyenvRoot reports whether p looks like a pyenv root rather than its
+// "versions" subdirectory (a common mistake when picking the folder).
+func LooksLikePyenvRoot(p string) bool {
+	if p == "" {
+		return false
+	}
+	info, err := os.Stat(p)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	if _, err := os.Stat(filepath.Join(p, "versions")); err == nil {
+		return true
+	}
+	if _, err := os.Stat(filepath.Join(p, ".git")); err == nil {
+		return true
+	}
+	if info, err := os.Stat(PyenvBin(p)); err == nil && !info.IsDir() {
+		return true
+	}
+	return false
 }

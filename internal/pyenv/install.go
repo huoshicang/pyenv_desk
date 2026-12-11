@@ -3,7 +3,7 @@ package pyenv
 import (
 	"context"
 	"fmt"
-	"os/exec"
+	"os"
 	goruntime "runtime"
 
 	"pyenv-desk/internal/execx"
@@ -25,8 +25,8 @@ func DetectInstallMethod() InstallMethod {
 		url := "https://github.com/pyenv-win/pyenv-win.git"
 		return InstallMethod{Kind: "git", Label: "git clone pyenv-win", Command: "git clone " + url + " " + root}
 	}
-	if _, err := exec.LookPath("brew"); err == nil {
-		return InstallMethod{Kind: "brew", Label: "Homebrew", Command: "brew install pyenv"}
+	if brew := platform.BrewPath(); brew != "" {
+		return InstallMethod{Kind: "brew", Label: "Homebrew", Command: brew + " install pyenv"}
 	}
 	url := "https://github.com/pyenv/pyenv.git"
 	return InstallMethod{Kind: "git", Label: "git clone 官方仓库", Command: "git clone " + url + " " + root}
@@ -37,16 +37,23 @@ func Install(ctx context.Context, r execx.Runner, onLine func(string)) error {
 	m := DetectInstallMethod()
 	switch m.Kind {
 	case "brew":
-		if onLine != nil {
-			onLine("运行: brew install pyenv")
+		brew := platform.BrewPath()
+		if brew == "" {
+			return fmt.Errorf("未找到 Homebrew")
 		}
-		res := r.Stream(ctx, execx.Spec{}, "brew", []string{"install", "pyenv"}, onLine)
+		if onLine != nil {
+			onLine("运行: " + brew + " install pyenv")
+		}
+		res := r.Stream(ctx, execx.Spec{}, brew, []string{"install", "pyenv"}, onLine)
 		if !res.OK() {
 			return fmt.Errorf("brew install pyenv failed: %s", firstLine(res.Stderr, res.Err))
 		}
 		return nil
 	case "git":
 		root := platform.DefaultPyenvRoot()
+		if entries, err := os.ReadDir(root); err == nil && len(entries) > 0 {
+			return fmt.Errorf("%s 已存在且非空。若这是已有的 pyenv，请在“设置”中把根目录设为 %s；否则先移走该目录再安装", root, root)
+		}
 		url := "https://github.com/pyenv/pyenv.git"
 		if goruntime.GOOS == "windows" {
 			url = "https://github.com/pyenv-win/pyenv-win.git"

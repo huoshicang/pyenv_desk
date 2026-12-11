@@ -39,10 +39,9 @@ func OpenTerminal(_ context.Context, _ execx.Runner, venvPath string) error {
 }
 
 // InitSnippet returns the rc file to edit and the lines to add for pyenv.
-func InitSnippet(pyenvRoot string) (rcPath, snippet string) {
+func InitSnippet(pyenvRoot, pyenvBin string) (rcPath, snippet string) {
 	home, _ := os.UserHomeDir()
 	shell := os.Getenv("SHELL")
-	bin := platform.PyenvBin(pyenvRoot)
 
 	if platform.IsWindows() {
 		rcPath = filepath.Join(home, "Documents", "PowerShell", "Microsoft.PowerShell_profile.ps1")
@@ -50,14 +49,14 @@ func InitSnippet(pyenvRoot string) (rcPath, snippet string) {
 			"$env:PYENV_ROOT = %q\n"+
 				"$env:Path = \"$env:PYENV_ROOT\\bin;$env:Path\"\n"+
 				"& %q init - | Invoke-Expression\n",
-			pyenvRoot, bin,
+			pyenvRoot, pyenvBin,
 		)
 		return rcPath, snippet
 	}
 
 	if strings.Contains(shell, "fish") {
 		rcPath = filepath.Join(home, ".config", "fish", "config.fish")
-		snippet = fmt.Sprintf("set -gx PYENV_ROOT %q\n%s init - | source\n", pyenvRoot, bin)
+		snippet = fmt.Sprintf("set -gx PYENV_ROOT %q\n%q init - | source\n", pyenvRoot, pyenvBin)
 		return rcPath, snippet
 	}
 
@@ -68,8 +67,8 @@ func InitSnippet(pyenvRoot string) (rcPath, snippet string) {
 	snippet = fmt.Sprintf(
 		"export PYENV_ROOT=%q\n"+
 			"export PATH=\"$PYENV_ROOT/bin:$PATH\"\n"+
-			"eval \"$(%s init -)\"\n",
-		pyenvRoot, bin,
+			"eval \"$(%q init -)\"\n",
+		pyenvRoot, pyenvBin,
 	)
 	return rcPath, snippet
 }

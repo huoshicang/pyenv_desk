@@ -29,32 +29,46 @@ type Client struct {
 	Version string
 }
 
-// Detect finds pyenv and builds a client. rootOverride wins when set.
+// Detect finds pyenv and builds a client. rootOverride wins when it looks like a
+// real pyenv root; paths such as <root>/versions are ignored.
 func Detect(r execx.Runner, rootOverride string) (*Client, error) {
-	root := rootOverride
+	root := ""
+	if rootOverride != "" && platform.LooksLikePyenvRoot(rootOverride) {
+		root = rootOverride
+	}
 	if root == "" {
 		root = platform.DefaultPyenvRoot()
 	}
-	bin := platform.PyenvBin(root)
-	if _, err := os.Stat(bin); err != nil {
-		if lp, e := exec.LookPath("pyenv"); e == nil {
-			bin = lp
-		} else {
-			return nil, fmt.Errorf("pyenv not found (looked for %s)", bin)
+
+	bin := ""
+	for _, p := range platform.PyenvCandidates(root) {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			bin = p
+			break
 		}
 	}
-	c := &Client{Runner: r, Bin: bin, Root: root}
-	verName, verArgs := c.command([]string{"--version"})
-	if ver := r.Run(context.Background(), c.spec(), verName, verArgs...); ver.OK() {
-		c.Version = strings.TrimSpace(ver.Stdout)
+	if bin == "" {
+		if lp, err := exec.LookPath("pyenv"); err == nil {
+			bin = lp
+		}
 	}
-	if rootOverride == "" {
+	if bin == "" {
+		return nil, fmt.Errorf("未找到 pyenv（已检查 %s、/opt/homebrew/bin/pyenv、PATH）", platform.PyenvBin(root))
+	}
+
+	c := &Client{Runner: r, Bin: bin, Root: root}
+	// Only ask pyenv for its root when the configured override is missing or invalid.
+	if !platform.LooksLikePyenvRoot(rootOverride) {
 		rootName, rootArgs := c.command([]string{"root"})
 		if res := r.Run(context.Background(), c.spec(), rootName, rootArgs...); res.OK() {
 			if got := strings.TrimSpace(res.Stdout); got != "" {
 				c.Root = got
 			}
 		}
+	}
+	verName, verArgs := c.command([]string{"--version"})
+	if ver := r.Run(context.Background(), c.spec(), verName, verArgs...); ver.OK() {
+		c.Version = strings.TrimSpace(ver.Stdout)
 	}
 	return c, nil
 }

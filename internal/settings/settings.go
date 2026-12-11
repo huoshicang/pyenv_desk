@@ -51,6 +51,10 @@ func Load() Settings {
 	if s.PyenvRoot == "" {
 		s.PyenvRoot = platform.DefaultPyenvRoot()
 	}
+	// Migrate a root that points at <root>/versions (a common folder-picker mistake).
+	if info, err := os.Stat(s.PyenvRoot); err == nil && info.IsDir() && !platform.LooksLikePyenvRoot(s.PyenvRoot) {
+		s.PyenvRoot = platform.DefaultPyenvRoot()
+	}
 	if s.VenvsDir == "" {
 		home, _ := os.UserHomeDir()
 		s.VenvsDir = platform.DefaultVenvsDir(home)

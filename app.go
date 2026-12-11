@@ -20,7 +20,7 @@ import (
 )
 
 // Version is the application version, overridable with -ldflags "-X main.Version=...".
-var Version = "0.2.0"
+var Version = "0.2.1"
 
 // Status describes the detected environment.
 type Status struct {
@@ -341,6 +341,9 @@ func (a *App) SaveSettings(s settings.Settings) error {
 	if s.PyenvRoot == "" || s.VenvsDir == "" {
 		return fmt.Errorf("pyenv root and venvs directory cannot be empty")
 	}
+	if info, err := os.Stat(s.PyenvRoot); err == nil && info.IsDir() && !platform.LooksLikePyenvRoot(s.PyenvRoot) {
+		return fmt.Errorf("pyenv 根目录无效：请选择 pyenv 根目录（通常是 ~/.pyenv），而不是 versions 子目录")
+	}
 	if err := settings.Save(s); err != nil {
 		return err
 	}
@@ -351,13 +354,25 @@ func (a *App) SaveSettings(s settings.Settings) error {
 
 // ShellInit returns the shell integration snippet.
 func (a *App) ShellInit() ShellInitInfo {
-	rc, snippet := shell.InitSnippet(a.settings.PyenvRoot)
+	root := a.settings.PyenvRoot
+	bin := platform.PyenvBin(root)
+	if a.client != nil {
+		root = a.client.Root
+		bin = a.client.Bin
+	}
+	rc, snippet := shell.InitSnippet(root, bin)
 	return ShellInitInfo{RCPath: rc, Snippet: snippet}
 }
 
 // ApplyShellInit appends the snippet to the rc file.
 func (a *App) ApplyShellInit() (string, error) {
-	rc, snippet := shell.InitSnippet(a.settings.PyenvRoot)
+	root := a.settings.PyenvRoot
+	bin := platform.PyenvBin(root)
+	if a.client != nil {
+		root = a.client.Root
+		bin = a.client.Bin
+	}
+	rc, snippet := shell.InitSnippet(root, bin)
 	if err := shell.AppendIfMissing(rc, snippet); err != nil {
 		return rc, err
 	}

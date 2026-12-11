@@ -24,13 +24,16 @@ func DetectManageInfo() ManageInfo {
 	if _, err := os.Stat(filepath.Join(root, ".git")); err == nil {
 		return ManageInfo{Kind: "git", Root: root}
 	}
-	if _, err := exec.LookPath("brew"); err == nil {
-		if exec.Command("brew", "list", "--versions", "pyenv").Run() == nil {
+	if brew := platform.BrewPath(); brew != "" {
+		if exec.Command(brew, "list", "--versions", "pyenv").Run() == nil {
 			return ManageInfo{Kind: "brew", Root: root}
 		}
 	}
-	if bin, err := exec.LookPath("pyenv"); err == nil {
-		if strings.Contains(bin, "Cellar") || strings.Contains(bin, "homebrew") {
+	for _, bin := range platform.PyenvCandidates(root) {
+		if !strings.Contains(bin, "Cellar") && !strings.Contains(bin, "homebrew") {
+			continue
+		}
+		if info, err := os.Stat(bin); err == nil && !info.IsDir() {
 			return ManageInfo{Kind: "brew", Root: root}
 		}
 	}
@@ -41,10 +44,14 @@ func DetectManageInfo() ManageInfo {
 func Update(ctx context.Context, r execx.Runner, onLine func(string)) error {
 	info := DetectManageInfo()
 	if info.Kind == "brew" {
-		if onLine != nil {
-			onLine("运行: brew upgrade pyenv")
+		brew := platform.BrewPath()
+		if brew == "" {
+			return fmt.Errorf("未找到 Homebrew")
 		}
-		res := r.Stream(ctx, execx.Spec{}, "brew", []string{"upgrade", "pyenv"}, onLine)
+		if onLine != nil {
+			onLine("运行: " + brew + " upgrade pyenv")
+		}
+		res := r.Stream(ctx, execx.Spec{}, brew, []string{"upgrade", "pyenv"}, onLine)
 		if !res.OK() {
 			return fmt.Errorf("brew upgrade pyenv failed: %s", firstLine(res.Stderr, res.Err))
 		}
@@ -68,10 +75,14 @@ func Update(ctx context.Context, r execx.Runner, onLine func(string)) error {
 func Uninstall(ctx context.Context, r execx.Runner, onLine func(string)) error {
 	info := DetectManageInfo()
 	if info.Kind == "brew" {
-		if onLine != nil {
-			onLine("运行: brew uninstall pyenv")
+		brew := platform.BrewPath()
+		if brew == "" {
+			return fmt.Errorf("未找到 Homebrew")
 		}
-		res := r.Stream(ctx, execx.Spec{}, "brew", []string{"uninstall", "pyenv"}, onLine)
+		if onLine != nil {
+			onLine("运行: " + brew + " uninstall pyenv")
+		}
+		res := r.Stream(ctx, execx.Spec{}, brew, []string{"uninstall", "pyenv"}, onLine)
 		if !res.OK() {
 			return fmt.Errorf("brew uninstall pyenv failed: %s", firstLine(res.Stderr, res.Err))
 		}

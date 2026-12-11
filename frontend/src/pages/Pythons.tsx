@@ -69,7 +69,8 @@ export function Pythons({
           <div className="alert-body">
             <strong>未检测到 pyenv。</strong> {status?.error || "请先安装 pyenv，然后重新打开应用。"}
             <div className="muted" style={{ marginTop: 4 }}>
-              期望路径为 <code>{status?.pyenvRoot || "~/.pyenv"}/bin/pyenv</code>。可在“设置”中指定自定义根目录。
+              常见位置：<code>/opt/homebrew/bin/pyenv</code>（Homebrew）或{" "}
+              <code>~/.pyenv/bin/pyenv</code>（git 安装）。可在“设置”中指定根目录。
             </div>
             <button
               className="btn primary sm"

@@ -1,4 +1,14 @@
-## pyenv desk 0.2.0
+## pyenv desk 0.2.1
+
+- 修复：Homebrew 安装的 pyenv 在从 Finder 启动时检测不到（GUI 的 PATH 不含 `/opt/homebrew/bin`）
+- 修复：pyenv 根目录误选为 `~/.pyenv/versions` 时自动纠正为 `~/.pyenv`
+- 修复：安装 / 更新 / 卸载 pyenv 使用绝对 Homebrew 路径
+- 修复：Shell 集成使用实际的 pyenv 二进制路径
+- 检测失败时提示常见安装位置
+
+---
+
+### 0.2.0
 
 - 界面中文化，沿用 Magpie 桌面主题（明 / 暗）
 - pyenv 安装、更新、卸载（自动识别 Homebrew / git）
