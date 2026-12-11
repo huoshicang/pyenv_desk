@@ -417,8 +417,8 @@ export function Settings({
             <div className="alert">
               <Icon name="alert" size={16} />
               <div className="alert-body">
-                将删除整个 <span className="mono">{manage.root}</span> 目录，其中包含所有已安装的
-                Python 版本，无法恢复。
+                将移除 git 安装的 pyenv。如果 <span className="mono">{manage.root}/versions</span>{" "}
+                里还有 Python 版本，会拒绝卸载以避免误删；需要先备份并手动处理。
               </div>
             </div>
           ) : (

@@ -3,6 +3,8 @@ package pyenv
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -85,6 +87,19 @@ func TestDetectManageInfo(t *testing.T) {
 		t.Fatalf("root is empty: %+v", info)
 	}
 	t.Logf("manage info: %+v", info)
+}
+
+func TestHasInstalledVersions(t *testing.T) {
+	root := t.TempDir()
+	if hasInstalledVersions(root) {
+		t.Fatalf("empty root should report no versions")
+	}
+	if err := os.MkdirAll(filepath.Join(root, "versions", "3.12.0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !hasInstalledVersions(root) {
+		t.Fatalf("expected versions to be detected")
+	}
 }
 
 func TestUninstallRefusesGlobal(t *testing.T) {

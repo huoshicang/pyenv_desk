@@ -91,5 +91,14 @@ func Uninstall(ctx context.Context, r execx.Runner, onLine func(string)) error {
 	if onLine != nil {
 		onLine("将删除目录: " + info.Root)
 	}
+	versions := filepath.Join(info.Root, "versions")
+	if hasInstalledVersions(info.Root) {
+		return fmt.Errorf("检测到 %s 下还有已安装的 Python 版本，已取消卸载以避免误删。请先备份或手动处理该目录", versions)
+	}
 	return os.RemoveAll(info.Root)
+}
+
+func hasInstalledVersions(root string) bool {
+	entries, err := os.ReadDir(filepath.Join(root, "versions"))
+	return err == nil && len(entries) > 0
 }
