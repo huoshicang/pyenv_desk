@@ -1,5 +1,5 @@
 {
-  "version": "0.2.1",
-  "url": "https://github.com/huoshicang/pyenv_desk/releases/tag/v0.2.1",
-  "notes": "修复 Homebrew pyenv 检测、GUI PATH、根目录误选等问题。"
+  "version": "0.2.2",
+  "url": "https://github.com/huoshicang/pyenv_desk/releases/tag/v0.2.2",
+  "notes": "pyenv desk v0.2.2"
 }
