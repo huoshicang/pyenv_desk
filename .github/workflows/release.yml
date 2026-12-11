@@ -293,10 +293,11 @@ jobs:
           node -e '
             const fs = require("fs");
             const version = process.env.VERSION;
+            const notes = fs.readFileSync(".github/release-notes.md", "utf8");
             const data = {
               version,
               url: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/tag/v${version}`,
-              notes: `pyenv desk v${version}`
+              notes
             };
             fs.writeFileSync("docs/version.json", JSON.stringify(data, null, 2) + "\n");
           '
