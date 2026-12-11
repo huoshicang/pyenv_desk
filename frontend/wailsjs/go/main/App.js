@@ -6,12 +6,20 @@ export function ActivateInfo(arg1) {
   return window['go']['main']['App']['ActivateInfo'](arg1);
 }
 
+export function AppVersion() {
+  return window['go']['main']['App']['AppVersion']();
+}
+
 export function ApplyShellInit() {
   return window['go']['main']['App']['ApplyShellInit']();
 }
 
 export function Available() {
   return window['go']['main']['App']['Available']();
+}
+
+export function CheckForUpdate(arg1) {
+  return window['go']['main']['App']['CheckForUpdate'](arg1);
 }
 
 export function ChooseDirectory(arg1) {
@@ -34,12 +42,24 @@ export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
 
+export function ImportVenv(arg1) {
+  return window['go']['main']['App']['ImportVenv'](arg1);
+}
+
+export function InstallPyenv() {
+  return window['go']['main']['App']['InstallPyenv']();
+}
+
 export function InstallPython(arg1) {
   return window['go']['main']['App']['InstallPython'](arg1);
 }
 
 export function Installed() {
   return window['go']['main']['App']['Installed']();
+}
+
+export function IsFullscreen() {
+  return window['go']['main']['App']['IsFullscreen']();
 }
 
 export function ListPackages(arg1) {
@@ -50,8 +70,24 @@ export function OpenTerminal(arg1) {
   return window['go']['main']['App']['OpenTerminal'](arg1);
 }
 
+export function OpenURL(arg1) {
+  return window['go']['main']['App']['OpenURL'](arg1);
+}
+
+export function PyenvInstallMethod() {
+  return window['go']['main']['App']['PyenvInstallMethod']();
+}
+
+export function PyenvManageInfo() {
+  return window['go']['main']['App']['PyenvManageInfo']();
+}
+
 export function Rehash() {
   return window['go']['main']['App']['Rehash']();
+}
+
+export function RemoveVenv(arg1) {
+  return window['go']['main']['App']['RemoveVenv'](arg1);
 }
 
 export function SaveSettings(arg1) {
@@ -74,8 +110,20 @@ export function Status() {
   return window['go']['main']['App']['Status']();
 }
 
+export function ToggleFullscreen() {
+  return window['go']['main']['App']['ToggleFullscreen']();
+}
+
+export function UninstallPyenv() {
+  return window['go']['main']['App']['UninstallPyenv']();
+}
+
 export function UninstallPython(arg1) {
   return window['go']['main']['App']['UninstallPython'](arg1);
+}
+
+export function UpdatePyenv() {
+  return window['go']['main']['App']['UpdatePyenv']();
 }
 
 export function Venvs() {

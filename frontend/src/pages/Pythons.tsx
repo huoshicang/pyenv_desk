@@ -13,6 +13,7 @@ interface Props {
   onUninstall: (version: string) => void;
   onSetGlobal: (version: string) => void;
   onSetLocal: (dir: string, version: string) => void;
+  onInstallPyenv: () => void;
 }
 
 export function Pythons({
@@ -24,6 +25,7 @@ export function Pythons({
   onUninstall,
   onSetGlobal,
   onSetLocal,
+  onInstallPyenv,
 }: Props) {
   const [installOpen, setInstallOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PythonVersion | null>(null);
@@ -69,6 +71,15 @@ export function Pythons({
             <div className="muted" style={{ marginTop: 4 }}>
               期望路径为 <code>{status?.pyenvRoot || "~/.pyenv"}/bin/pyenv</code>。可在“设置”中指定自定义根目录。
             </div>
+            <button
+              className="btn primary sm"
+              style={{ marginTop: 10 }}
+              onClick={onInstallPyenv}
+              disabled={busy}
+            >
+              <Icon name="download" size={13} />
+              安装 pyenv
+            </button>
           </div>
         </div>
       )}

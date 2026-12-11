@@ -23,6 +23,7 @@ type Venv struct {
 	BaseVersion string `json:"baseVersion"`
 	SystemSite  bool   `json:"systemSite"`
 	Linked      int    `json:"linked"`
+	Imported    bool   `json:"imported"`
 }
 
 // Package is a top-level entry in a site-packages directory.
@@ -46,6 +47,7 @@ type Manager struct {
 	Runner    execx.Runner
 	PyenvRoot string
 	VenvsDir  string
+	Imported  []string
 }
 
 // Create builds a venv and symlinks the selected packages from the base.
@@ -106,9 +108,16 @@ func (m *Manager) baseSitePackages(base string) (string, error) {
 	return findSitePackages(root)
 }
 
-// List discovers venvs in the managed directory and pyenv-virtualenv envs.
+// List discovers venvs in the managed directory, pyenv-virtualenv envs and
+// user-imported environments.
 func (m *Manager) List() []Venv {
 	seen := map[string]bool{}
+	importedSet := map[string]bool{}
+	for _, p := range m.Imported {
+		if p != "" {
+			importedSet[p] = true
+		}
+	}
 	out := make([]Venv, 0, 8)
 
 	add := func(path string) {
@@ -119,7 +128,9 @@ func (m *Manager) List() []Venv {
 			return
 		}
 		seen[path] = true
-		out = append(out, read(path))
+		v := read(path)
+		v.Imported = importedSet[path]
+		out = append(out, v)
 	}
 
 	if entries, err := os.ReadDir(m.VenvsDir); err == nil {
@@ -143,6 +154,12 @@ func (m *Manager) List() []Venv {
 					add(filepath.Join(envs, s.Name()))
 				}
 			}
+		}
+	}
+
+	for _, p := range m.Imported {
+		if p != "" {
+			add(p)
 		}
 	}
 	return out

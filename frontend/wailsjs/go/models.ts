@@ -75,6 +75,36 @@ export namespace main {
 
 export namespace pyenv {
 	
+	export class InstallMethod {
+	    kind: string;
+	    label: string;
+	    command: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new InstallMethod(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.label = source["label"];
+	        this.command = source["command"];
+	    }
+	}
+	export class ManageInfo {
+	    kind: string;
+	    root: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ManageInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.root = source["root"];
+	    }
+	}
 	export class Version {
 	    name: string;
 	    path: string;
@@ -100,6 +130,8 @@ export namespace settings {
 	    pyenvRoot: string;
 	    venvsDir: string;
 	    theme: string;
+	    importedVenvs: string[];
+	    updateFeed: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -110,6 +142,35 @@ export namespace settings {
 	        this.pyenvRoot = source["pyenvRoot"];
 	        this.venvsDir = source["venvsDir"];
 	        this.theme = source["theme"];
+	        this.importedVenvs = source["importedVenvs"];
+	        this.updateFeed = source["updateFeed"];
+	    }
+	}
+
+}
+
+export namespace update {
+	
+	export class Info {
+	    configured: boolean;
+	    hasUpdate: boolean;
+	    current: string;
+	    latest: string;
+	    url: string;
+	    notes: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Info(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.configured = source["configured"];
+	        this.hasUpdate = source["hasUpdate"];
+	        this.current = source["current"];
+	        this.latest = source["latest"];
+	        this.url = source["url"];
+	        this.notes = source["notes"];
 	    }
 	}
 
@@ -141,6 +202,7 @@ export namespace venv {
 	    baseVersion: string;
 	    systemSite: boolean;
 	    linked: number;
+	    imported: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Venv(source);
@@ -153,6 +215,7 @@ export namespace venv {
 	        this.baseVersion = source["baseVersion"];
 	        this.systemSite = source["systemSite"];
 	        this.linked = source["linked"];
+	        this.imported = source["imported"];
 	    }
 	}
 

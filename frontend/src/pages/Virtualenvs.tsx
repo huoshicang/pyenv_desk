@@ -19,6 +19,8 @@ interface Props {
   onRefresh: () => void;
   onCreate: (req: VenvRequest, activate: boolean) => void;
   onDelete: (path: string) => void;
+  onImport: () => void;
+  onRemove: (path: string) => void;
 }
 
 function joinPath(dir: string, name: string) {
@@ -34,6 +36,8 @@ export function Virtualenvs({
   onRefresh,
   onCreate,
   onDelete,
+  onImport,
+  onRemove,
 }: Props) {
   const [newOpen, setNewOpen] = useState(false);
   const [activating, setActivating] = useState<VenvInfo | null>(null);
@@ -51,6 +55,10 @@ export function Virtualenvs({
         <div style={{ display: "flex", gap: 8 }}>
           <button className="btn ghost icon" title="刷新" onClick={onRefresh} disabled={busy}>
             <Icon name="refresh" size={14} />
+          </button>
+          <button className="btn ghost" onClick={onImport} disabled={busy}>
+            <Icon name="folder" size={14} />
+            打开现有环境
           </button>
           <button
             className="btn primary"
@@ -90,6 +98,10 @@ export function Virtualenvs({
                 <Icon name="plus" size={13} />
                 新建虚拟环境
               </button>
+              <button className="btn ghost sm" onClick={onImport} style={{ marginTop: 6 }}>
+                <Icon name="folder" size={13} />
+                打开现有环境
+              </button>
             </div>
           ) : (
             venvs.map((v) => (
@@ -103,6 +115,7 @@ export function Virtualenvs({
                     {v.baseVersion && <span className="badge">{v.baseVersion}</span>}
                     {v.linked > 0 && <span className="badge accent">软链 {v.linked}</span>}
                     {v.systemSite && <span className="badge warn">system-site</span>}
+                    {v.imported && <span className="badge muted">导入</span>}
                   </div>
                   <div className="row-desc mono selectable">{v.path}</div>
                 </div>
@@ -111,14 +124,26 @@ export function Virtualenvs({
                     <Icon name="play" size={12} />
                     激活
                   </button>
-                  <button
-                    className="btn danger icon"
-                    title="删除"
-                    disabled={busy}
-                    onClick={() => setDeleting(v)}
-                  >
-                    <Icon name="trash" size={14} />
-                  </button>
+                  {v.imported ? (
+                    <button
+                      className="btn ghost sm"
+                      title="从列表移除（不删除磁盘文件）"
+                      disabled={busy}
+                      onClick={() => onRemove(v.path)}
+                    >
+                      <Icon name="x" size={12} />
+                      移除
+                    </button>
+                  ) : (
+                    <button
+                      className="btn danger icon"
+                      title="删除"
+                      disabled={busy}
+                      onClick={() => setDeleting(v)}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  )}
                 </div>
               </div>
             ))

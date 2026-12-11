@@ -10,18 +10,21 @@ import (
 
 // Settings is the persisted application configuration.
 type Settings struct {
-	PyenvRoot string `json:"pyenvRoot"`
-	VenvsDir  string `json:"venvsDir"`
-	Theme     string `json:"theme"`
+	PyenvRoot     string   `json:"pyenvRoot"`
+	VenvsDir      string   `json:"venvsDir"`
+	Theme         string   `json:"theme"`
+	ImportedVenvs []string `json:"importedVenvs"`
+	UpdateFeed    string   `json:"updateFeed"`
 }
 
 // Defaults returns settings pointing at the standard locations.
 func Defaults() Settings {
 	home, _ := os.UserHomeDir()
 	return Settings{
-		PyenvRoot: platform.DefaultPyenvRoot(),
-		VenvsDir:  platform.DefaultVenvsDir(home),
-		Theme:     "system",
+		PyenvRoot:  platform.DefaultPyenvRoot(),
+		VenvsDir:   platform.DefaultVenvsDir(home),
+		Theme:      "system",
+		UpdateFeed: "https://api.github.com/repos/huoshicang/pyenv_desk/releases/latest",
 	}
 }
 

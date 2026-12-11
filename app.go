@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	goruntime "runtime"
 	"sync/atomic"
 
@@ -11,10 +13,14 @@ import (
 	"pyenv-desk/internal/pyenv"
 	"pyenv-desk/internal/settings"
 	"pyenv-desk/internal/shell"
+	"pyenv-desk/internal/update"
 	"pyenv-desk/internal/venv"
 
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
+
+// Version is the application version, overridable with -ldflags "-X main.Version=...".
+var Version = "0.2.0"
 
 // Status describes the detected environment.
 type Status struct {
@@ -90,7 +96,12 @@ func (a *App) configure() {
 	if a.client != nil {
 		root = a.client.Root
 	}
-	a.venvs = &venv.Manager{Runner: a.runner, PyenvRoot: root, VenvsDir: a.settings.VenvsDir}
+	a.venvs = &venv.Manager{
+		Runner:    a.runner,
+		PyenvRoot: root,
+		VenvsDir:  a.settings.VenvsDir,
+		Imported:  a.settings.ImportedVenvs,
+	}
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -246,9 +257,65 @@ func (a *App) CreateVenv(req VenvRequest) (string, error) {
 	})
 }
 
-// DeleteVenv removes a virtualenv.
+// DeleteVenv removes a virtualenv directory and drops it from imported paths.
 func (a *App) DeleteVenv(path string) error {
-	return a.venvs.Delete(path)
+	if err := a.venvs.Delete(path); err != nil {
+		return err
+	}
+	a.dropImported(path)
+	return nil
+}
+
+// ImportVenv adds an existing virtualenv folder to the managed list.
+func (a *App) ImportVenv(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(abs, "pyvenv.cfg")); err != nil {
+		return fmt.Errorf("不是有效的虚拟环境目录（缺少 pyvenv.cfg）")
+	}
+	if _, err := os.Stat(platform.VenvPython(abs)); err != nil {
+		return fmt.Errorf("该目录里找不到 Python 解释器")
+	}
+	for _, p := range a.settings.ImportedVenvs {
+		if p == abs {
+			return nil
+		}
+	}
+	a.settings.ImportedVenvs = append(a.settings.ImportedVenvs, abs)
+	if err := settings.Save(a.settings); err != nil {
+		return err
+	}
+	a.venvs.Imported = a.settings.ImportedVenvs
+	return nil
+}
+
+// RemoveVenv forgets an imported virtualenv without deleting it from disk.
+func (a *App) RemoveVenv(path string) error {
+	if !a.dropImported(path) {
+		return fmt.Errorf("该环境不在导入列表中")
+	}
+	return nil
+}
+
+func (a *App) dropImported(path string) bool {
+	abs, _ := filepath.Abs(path)
+	next := make([]string, 0, len(a.settings.ImportedVenvs))
+	removed := false
+	for _, p := range a.settings.ImportedVenvs {
+		if p == path || p == abs {
+			removed = true
+			continue
+		}
+		next = append(next, p)
+	}
+	if removed {
+		a.settings.ImportedVenvs = next
+		a.venvs.Imported = next
+		_ = settings.Save(a.settings)
+	}
+	return removed
 }
 
 // ActivateInfo returns the activation command for a virtualenv.
@@ -308,4 +375,100 @@ func (a *App) ChooseDirectory(title string) (string, error) {
 // CopyText writes text to the clipboard.
 func (a *App) CopyText(text string) {
 	wruntime.ClipboardSetText(a.ctx, text)
+}
+
+// InstallPyenv installs pyenv as a background job, then re-detects it.
+func (a *App) InstallPyenv() (string, error) {
+	return a.startJob("pyenv", func(ctx context.Context, emit func(string)) error {
+		if err := pyenv.Install(ctx, a.runner, emit); err != nil {
+			return err
+		}
+		a.configure()
+		return nil
+	})
+}
+
+// PyenvInstallMethod reports how pyenv would be installed here.
+func (a *App) PyenvInstallMethod() pyenv.InstallMethod {
+	return pyenv.DetectInstallMethod()
+}
+
+// PyenvManageInfo reports how pyenv is installed here.
+func (a *App) PyenvManageInfo() pyenv.ManageInfo {
+	return pyenv.DetectManageInfo()
+}
+
+// UpdatePyenv updates pyenv as a background job.
+func (a *App) UpdatePyenv() (string, error) {
+	return a.startJob("pyenv-update", func(ctx context.Context, emit func(string)) error {
+		if err := pyenv.Update(ctx, a.runner, emit); err != nil {
+			return err
+		}
+		a.configure()
+		return nil
+	})
+}
+
+// UninstallPyenv removes pyenv as a background job.
+func (a *App) UninstallPyenv() (string, error) {
+	return a.startJob("pyenv-uninstall", func(ctx context.Context, emit func(string)) error {
+		if err := pyenv.Uninstall(ctx, a.runner, emit); err != nil {
+			return err
+		}
+		a.configure()
+		return nil
+	})
+}
+
+// AppVersion returns the running application version.
+func (a *App) AppVersion() string {
+	return Version
+}
+
+// CheckForUpdate checks the given update feed (or the saved one when empty).
+func (a *App) CheckForUpdate(feed string) (update.Info, error) {
+	if feed == "" {
+		feed = a.settings.UpdateFeed
+	}
+	return update.Check(Version, feed)
+}
+
+// OpenURL opens a URL in the default browser.
+func (a *App) OpenURL(url string) {
+	if a.ctx != nil && url != "" {
+		wruntime.BrowserOpenURL(a.ctx, url)
+	}
+}
+
+// IsFullscreen reports whether the window is currently fullscreen.
+func (a *App) IsFullscreen() bool {
+	if a.ctx == nil {
+		return false
+	}
+	return wruntime.WindowIsFullscreen(a.ctx)
+}
+
+// ToggleFullscreen enters or exits fullscreen and returns the target state.
+func (a *App) ToggleFullscreen() bool {
+	if a.ctx == nil {
+		return false
+	}
+	if wruntime.WindowIsFullscreen(a.ctx) {
+		wruntime.WindowUnfullscreen(a.ctx)
+		return false
+	}
+	wruntime.WindowFullscreen(a.ctx)
+	return true
+}
+
+func (a *App) minimise() {
+	if a.ctx != nil {
+		wruntime.WindowMinimise(a.ctx)
+	}
+}
+
+func (a *App) toggleMaximise() {
+	if a.ctx != nil {
+		wruntime.WindowToggleMaximise(a.ctx)
+	}
 }

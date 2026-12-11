@@ -18,7 +18,9 @@ export type IconName =
   | "x"
   | "info"
   | "link"
-  | "download";
+  | "download"
+  | "expand"
+  | "contract";
 
 const PATHS: Record<IconName, ReactNode> = {
   code: (
@@ -103,6 +105,22 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M8 2.4v7.2" />
       <path d="m4.8 6.6 3.2 3.2 3.2-3.2" />
       <path d="M2.8 12.4h10.4" />
+    </>
+  ),
+  expand: (
+    <>
+      <path d="M9.6 3.4h3v3" />
+      <path d="M6.4 12.6h-3v-3" />
+      <path d="M12.6 3.4 9 7" />
+      <path d="M3.4 12.6 7 9" />
+    </>
+  ),
+  contract: (
+    <>
+      <path d="M12.6 6.6h-3v-3" />
+      <path d="M3.4 9.4h3v3" />
+      <path d="M9.6 6.6 13.2 3" />
+      <path d="M6.4 9.4 2.8 13" />
     </>
   ),
 };

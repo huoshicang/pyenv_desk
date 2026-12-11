@@ -1,17 +1,23 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
+import { Modal } from "../components/Modal";
 import {
   api,
   type AppSettings,
+  type PyenvManageInfo,
   type ShellInitInfo,
   type StatusInfo,
+  type UpdateInfo,
 } from "../lib/api";
 
 interface Props {
   settings: AppSettings;
   status: StatusInfo | null;
+  busy: boolean;
   onSave: (settings: AppSettings) => void;
   notify: (text: string, kind: "ok" | "err" | "info") => void;
+  onUpdatePyenv: () => void;
+  onUninstallPyenv: () => void;
 }
 
 const THEME_LABEL: Record<string, string> = {
@@ -20,16 +26,46 @@ const THEME_LABEL: Record<string, string> = {
   dark: "深色",
 };
 
-export function Settings({ settings, status, onSave, notify }: Props) {
+export function Settings({
+  settings,
+  status,
+  busy,
+  onSave,
+  notify,
+  onUpdatePyenv,
+  onUninstallPyenv,
+}: Props) {
   const [root, setRoot] = useState(settings.pyenvRoot);
   const [venvsDir, setVenvsDir] = useState(settings.venvsDir);
+  const [updateFeed, setUpdateFeed] = useState(settings.updateFeed);
   const [shell, setShell] = useState<ShellInitInfo | null>(null);
   const [applied, setApplied] = useState(false);
+  const [version, setVersion] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateErr, setUpdateErr] = useState("");
+  const [manage, setManage] = useState<PyenvManageInfo | null>(null);
+  const [confirmUninstall, setConfirmUninstall] = useState(false);
+
+  useEffect(() => {
+    api
+      .pyenvManageInfo()
+      .then(setManage)
+      .catch(() => undefined);
+  }, [status?.pyenvFound]);
 
   useEffect(() => {
     setRoot(settings.pyenvRoot);
     setVenvsDir(settings.venvsDir);
-  }, [settings.pyenvRoot, settings.venvsDir]);
+    setUpdateFeed(settings.updateFeed);
+  }, [settings.pyenvRoot, settings.venvsDir, settings.updateFeed]);
+
+  useEffect(() => {
+    api
+      .appVersion()
+      .then(setVersion)
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     api
@@ -39,11 +75,24 @@ export function Settings({ settings, status, onSave, notify }: Props) {
   }, []);
 
   function save() {
-    onSave({ ...settings, pyenvRoot: root, venvsDir });
+    onSave({ ...settings, pyenvRoot: root, venvsDir, updateFeed });
   }
 
   function setTheme(theme: string) {
-    onSave({ ...settings, pyenvRoot: root, venvsDir, theme });
+    onSave({ ...settings, pyenvRoot: root, venvsDir, updateFeed, theme });
+  }
+
+  async function checkUpdates() {
+    setChecking(true);
+    setUpdateErr("");
+    setUpdateInfo(null);
+    try {
+      setUpdateInfo(await api.checkForUpdate(updateFeed));
+    } catch (e) {
+      setUpdateErr(String(e));
+    } finally {
+      setChecking(false);
+    }
   }
 
   async function pickRoot() {
@@ -83,7 +132,9 @@ export function Settings({ settings, status, onSave, notify }: Props) {
         {!status?.pyenvFound && (
           <div className="alert">
             <Icon name="alert" size={16} />
-            <div className="alert-body">{status?.error || "未检测到 pyenv。"}</div>
+            <div className="alert-body">
+              {status?.error || "未检测到 pyenv。"} 可在「Python 版本」页一键安装。
+            </div>
           </div>
         )}
 
@@ -156,6 +207,37 @@ export function Settings({ settings, status, onSave, notify }: Props) {
           </div>
         </div>
 
+        {status?.pyenvFound && (
+          <div className="group">
+            <div className="group-head">
+              <span className="group-title">pyenv 管理</span>
+              <span className="badge muted">
+                {manage?.kind === "brew" ? "Homebrew" : "git 仓库"}
+              </span>
+            </div>
+            <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 12 }}>
+              <div className="field">
+                <label className="field-label">安装位置</label>
+                <div className="mono selectable muted">{manage?.root || status?.pyenvRoot || "—"}</div>
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="btn ghost sm" onClick={onUpdatePyenv} disabled={busy}>
+                  <Icon name="refresh" size={13} />
+                  更新 pyenv
+                </button>
+                <button
+                  className="btn danger sm"
+                  onClick={() => setConfirmUninstall(true)}
+                  disabled={busy}
+                >
+                  <Icon name="trash" size={13} />
+                  卸载 pyenv
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="group">
           <div className="group-head">
             <span className="group-title">外观</span>
@@ -208,7 +290,113 @@ export function Settings({ settings, status, onSave, notify }: Props) {
             </span>
           </div>
         </div>
+
+        <div className="group">
+          <div className="group-head">
+            <span className="group-title">关于与更新</span>
+            <button className="btn ghost sm" onClick={checkUpdates} disabled={checking}>
+              {checking ? <span className="spinner" /> : <Icon name="refresh" size={13} />}
+              检查更新
+            </button>
+          </div>
+          <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 14 }}>
+            <div className="row" style={{ minHeight: 0, padding: 0 }}>
+              <div className="row-main">
+                <div className="row-name">当前版本</div>
+              </div>
+              <span className="mono muted">{version || "…"}</span>
+            </div>
+            <div className="field">
+              <label className="field-label">更新源</label>
+              <input
+                className="input mono"
+                value={updateFeed}
+                placeholder="https://api.github.com/repos/owner/repo/releases/latest"
+                onChange={(e) => setUpdateFeed(e.target.value)}
+              />
+              <span className="field-hint">
+                支持 GitHub Releases 接口或自定义 JSON（version / url / notes）。留空则不检查。
+              </span>
+            </div>
+            {updateErr && (
+              <div className="alert">
+                <Icon name="alert" size={16} />
+                <div className="alert-body">{updateErr}</div>
+              </div>
+            )}
+            {updateInfo && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {!updateInfo.configured ? (
+                  <span className="muted">未配置更新源。</span>
+                ) : updateInfo.hasUpdate ? (
+                  <>
+                    <span className="row-name">发现新版本 {updateInfo.latest}</span>
+                    {updateInfo.notes && (
+                      <div
+                        className="muted selectable"
+                        style={{ whiteSpace: "pre-wrap", fontSize: 12 }}
+                      >
+                        {updateInfo.notes}
+                      </div>
+                    )}
+                    <button
+                      className="btn primary sm"
+                      style={{ alignSelf: "flex-start" }}
+                      onClick={() => api.openURL(updateInfo.url)}
+                      disabled={!updateInfo.url}
+                    >
+                      <Icon name="download" size={13} />
+                      打开下载页
+                    </button>
+                  </>
+                ) : (
+                  <span className="muted">已是最新版本（{updateInfo.current}）。</span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
+
+      {confirmUninstall && (
+        <Modal
+          title="卸载 pyenv？"
+          subtitle="这会移除 pyenv 本身。"
+          onClose={() => setConfirmUninstall(false)}
+          footer={
+            <>
+              <button className="btn ghost" onClick={() => setConfirmUninstall(false)}>
+                取消
+              </button>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  setConfirmUninstall(false);
+                  onUninstallPyenv();
+                }}
+              >
+                <Icon name="trash" size={14} />
+                卸载
+              </button>
+            </>
+          }
+        >
+          {manage?.kind === "git" ? (
+            <div className="alert">
+              <Icon name="alert" size={16} />
+              <div className="alert-body">
+                将删除整个 <span className="mono">{manage.root}</span> 目录，其中包含所有已安装的
+                Python 版本，无法恢复。
+              </div>
+            </div>
+          ) : (
+            <div className="muted selectable">
+              将卸载 Homebrew 中的 pyenv。已安装的 Python 版本会保留在{" "}
+              <span className="mono">{manage?.root || status?.pyenvRoot}/versions</span>。
+            </div>
+          )}
+        </Modal>
+      )}
     </>
   );
 }

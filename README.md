@@ -12,8 +12,17 @@ with a compact, Magpie-inspired UI. Built with **Go + Wails v2 + React + TypeScr
   virtualenv*; pick individual packages to inherit and they are **symlinked** into the new
   environment (no blanket `--system-site-packages`). Compiled companions such as
   `_cffi_backend.cpython-*.so` are linked along with their distribution.
+- **Open existing environments** — import any virtualenv folder (validated by
+  `pyvenv.cfg` + interpreter). Imported envs get an “导入” badge and can be removed from
+  the list without deleting files from disk.
 - **Activate** — a GUI can't mutate your shell, so activation copies the `source …/activate`
   command or opens a terminal with the venv already activated.
+- **Manage pyenv itself** — install it when missing (Homebrew or the official git
+  repo), update it (`brew upgrade` / `git pull`), and uninstall it with a confirmation.
+  Uninstalling a git install removes `~/.pyenv`, including installed Pythons; a Homebrew
+  uninstall keeps them.
+- **App updates** — shows the current version, checks a configurable update feed (GitHub
+  Releases API or a custom JSON with `version` / `url` / `notes`), and opens the download page.
 - **Settings** — custom pyenv root and venvs directory, light/dark/system theme, and
   optional one-time shell integration (`pyenv init`).
 - **Cross-platform paths** — macOS/Linux (`bin/python`, `source activate`) and Windows
@@ -41,6 +50,12 @@ wails build
 
 The app is written to `build/bin/pyenv-desk.app` (macOS) / `build/bin/pyenv-desk`
 (Linux/Windows).
+
+Set the version reported by the update checker at build time:
+
+```sh
+wails build -ldflags "-X main.Version=0.2.0"
+```
 
 Cross-compile all three release targets from a Mac:
 

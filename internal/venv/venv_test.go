@@ -73,6 +73,34 @@ func TestReadPackagesAndLink(t *testing.T) {
 	}
 }
 
+func TestListIncludesImported(t *testing.T) {
+	root := t.TempDir()
+	ext := filepath.Join(root, "external", "env")
+	py := platform.VenvPython(ext)
+	if err := os.MkdirAll(filepath.Dir(py), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(py, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ext, "pyvenv.cfg"), []byte("version = 3.12.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := &Manager{
+		PyenvRoot: filepath.Join(root, "pyenv"),
+		VenvsDir:  filepath.Join(root, "empty"),
+		Imported:  []string{ext, filepath.Join(root, "missing")},
+	}
+	list := m.List()
+	if len(list) != 1 {
+		t.Fatalf("want 1 imported venv, got %d", len(list))
+	}
+	if !list[0].Imported || list[0].Path != ext {
+		t.Fatalf("unexpected venv: %+v", list[0])
+	}
+}
+
 func TestListFindsManagedVenv(t *testing.T) {
 	root := t.TempDir()
 	venvsDir := filepath.Join(root, "venvs")

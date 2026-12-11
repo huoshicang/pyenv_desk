@@ -5,7 +5,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-VERSION="${1:-0.1.0}"
+VERSION="${1:-0.2.0}"
 WAILS="${WAILS:-$(go env GOPATH)/bin/wails}"
 DIST="build/dist"
 
@@ -19,7 +19,7 @@ mkdir -p "$DIST"
 
 build_macos() {
   local arch="$1"
-  "$WAILS" build -clean -platform "darwin/$arch"
+  "$WAILS" build -clean -platform "darwin/$arch" -ldflags "-X main.Version=$VERSION"
   mkdir -p "$DIST/macos-$arch"
   ditto build/bin/pyenv-desk.app "$DIST/macos-$arch/pyenv-desk.app"
 
@@ -33,7 +33,7 @@ build_macos() {
 }
 
 build_windows() {
-  "$WAILS" build -clean -platform windows/amd64
+  "$WAILS" build -clean -platform windows/amd64 -ldflags "-X main.Version=$VERSION"
   mkdir -p "$DIST/windows-amd64"
   if [[ -f build/bin/pyenv-desk.exe ]]; then
     cp build/bin/pyenv-desk.exe "$DIST/windows-amd64/pyenv-desk.exe"
@@ -46,8 +46,10 @@ build_windows() {
 
 build_macos arm64
 build_macos amd64
-build_windows
+if [[ "${SKIP_WINDOWS:-0}" != "1" ]]; then
+  build_windows
+fi
 
 echo
 echo "Artifacts in $DIST:"
-ls -lh "$DIST"/*.dmg "$DIST"/*.zip
+ls -lh "$DIST"/*.dmg "$DIST"/*.zip 2>/dev/null || true

@@ -39,6 +39,8 @@ const EMPTY_SETTINGS = {
   pyenvRoot: "",
   venvsDir: "",
   theme: "system",
+  importedVenvs: [],
+  updateFeed: "",
 } as AppSettings;
 
 export function App() {
@@ -49,6 +51,7 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(EMPTY_SETTINGS);
   const [message, setMessage] = useState<StatusMessage | null>(null);
   const [job, setJob] = useState<JobState | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
 
   const timer = useRef<number | undefined>(undefined);
   const onDoneRef = useRef<((ok: boolean, error?: string) => void) | null>(null);
@@ -88,6 +91,13 @@ export function App() {
       if (timer.current) window.clearTimeout(timer.current);
     };
   }, [loadAll]);
+
+  useEffect(() => {
+    api
+      .isFullscreen()
+      .then(setFullscreen)
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const offLog = EventsOn("job:log", (data: JobLog) => {
@@ -226,6 +236,28 @@ export function App() {
     }
   }
 
+  async function handleRemoveVenv(path: string) {
+    try {
+      await api.removeVenv(path);
+      await loadAll();
+      notify("已从列表移除（磁盘文件保留）", "ok");
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
+  async function handleImportVenv() {
+    const dir = await api.chooseDirectory("选择现有虚拟环境目录");
+    if (!dir) return;
+    try {
+      await api.importVenv(dir);
+      await loadAll();
+      notify("已添加现有虚拟环境", "ok");
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
   async function handleSaveSettings(next: AppSettings) {
     try {
       await api.saveSettings(next);
@@ -234,6 +266,50 @@ export function App() {
       await loadAll();
     } catch (e) {
       notify(String(e), "err");
+    }
+  }
+
+  function handleInstallPyenv() {
+    runJob(
+      "pyenv",
+      "正在安装 pyenv",
+      () => api.installPyenv(),
+      (ok, error) => {
+        notify(ok ? "pyenv 安装完成" : error || "pyenv 安装失败", ok ? "ok" : "err");
+        loadAll();
+      }
+    );
+  }
+
+  function handleUpdatePyenv() {
+    runJob(
+      "pyenv-update",
+      "正在更新 pyenv",
+      () => api.updatePyenv(),
+      (ok, error) => {
+        notify(ok ? "pyenv 已更新" : error || "更新 pyenv 失败", ok ? "ok" : "err");
+        loadAll();
+      }
+    );
+  }
+
+  function handleUninstallPyenv() {
+    runJob(
+      "pyenv-uninstall",
+      "正在卸载 pyenv",
+      () => api.uninstallPyenv(),
+      (ok, error) => {
+        notify(ok ? "pyenv 已卸载" : error || "卸载 pyenv 失败", ok ? "ok" : "err");
+        loadAll();
+      }
+    );
+  }
+
+  async function toggleFullscreen() {
+    try {
+      setFullscreen(await api.toggleFullscreen());
+    } catch {
+      /* ignore */
     }
   }
 
@@ -253,6 +329,15 @@ export function App() {
             <span className="sep">/</span>
             <span className="current">{PAGE_LABEL[page]}</span>
           </div>
+          <div className="topbar-actions">
+            <button
+              className="btn ghost icon"
+              title={fullscreen ? "退出全屏 (⌃⌘F)" : "进入全屏 (⌃⌘F)"}
+              onClick={toggleFullscreen}
+            >
+              <Icon name={fullscreen ? "contract" : "expand"} size={15} />
+            </button>
+          </div>
         </header>
 
         <div className="content">
@@ -267,6 +352,7 @@ export function App() {
                 onUninstall={handleUninstall}
                 onSetGlobal={handleSetGlobal}
                 onSetLocal={handleSetLocal}
+                onInstallPyenv={handleInstallPyenv}
               />
             )}
             {page === "venvs" && (
@@ -278,14 +364,19 @@ export function App() {
                 onRefresh={loadAll}
                 onCreate={handleCreateVenv}
                 onDelete={handleDeleteVenv}
+                onImport={handleImportVenv}
+                onRemove={handleRemoveVenv}
               />
             )}
             {page === "settings" && (
               <Settings
                 settings={settings}
                 status={status}
+                busy={!!job?.running}
                 onSave={handleSaveSettings}
                 notify={notify}
+                onUpdatePyenv={handleUpdatePyenv}
+                onUninstallPyenv={handleUninstallPyenv}
               />
             )}
           </div>

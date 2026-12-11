@@ -68,6 +68,25 @@ func TestAvailableFiltersNonVersions(t *testing.T) {
 	}
 }
 
+func TestDetectInstallMethod(t *testing.T) {
+	m := DetectInstallMethod()
+	if m.Kind == "" || m.Label == "" || m.Command == "" {
+		t.Fatalf("unexpected install method: %+v", m)
+	}
+	t.Logf("install method: %+v", m)
+}
+
+func TestDetectManageInfo(t *testing.T) {
+	info := DetectManageInfo()
+	if info.Kind != "brew" && info.Kind != "git" {
+		t.Fatalf("unexpected kind: %+v", info)
+	}
+	if info.Root == "" {
+		t.Fatalf("root is empty: %+v", info)
+	}
+	t.Logf("manage info: %+v", info)
+}
+
 func TestUninstallRefusesGlobal(t *testing.T) {
 	f := fakeRunner{out: map[string]execx.Result{
 		"global": {Stdout: "3.12.0\n", Code: 0},
