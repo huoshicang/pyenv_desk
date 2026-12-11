@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
+import { Notes } from "../components/Notes";
 import {
   api,
   type AppSettings,
@@ -18,6 +19,7 @@ interface Props {
   notify: (text: string, kind: "ok" | "err" | "info") => void;
   onUpdatePyenv: () => void;
   onUninstallPyenv: () => void;
+  onDownload: (url: string) => void;
 }
 
 const THEME_LABEL: Record<string, string> = {
@@ -25,6 +27,22 @@ const THEME_LABEL: Record<string, string> = {
   light: "浅色",
   dark: "深色",
 };
+
+function releaseAsset(platform?: string, arch?: string, version?: string) {
+  if (!platform || !arch || !version) return null;
+  let name = "";
+  if (platform === "darwin") {
+    if (arch === "arm64") name = "pyenv-desk-macos-arm64.dmg";
+    else if (arch === "amd64") name = "pyenv-desk-macos-amd64.dmg";
+  } else if (platform === "windows") {
+    name = "pyenv-desk-windows-amd64.zip";
+  }
+  if (!name) return null;
+  return {
+    name,
+    url: `https://github.com/huoshicang/pyenv_desk/releases/download/v${version}/${name}`,
+  };
+}
 
 export function Settings({
   settings,
@@ -34,6 +52,7 @@ export function Settings({
   notify,
   onUpdatePyenv,
   onUninstallPyenv,
+  onDownload,
 }: Props) {
   const [root, setRoot] = useState(settings.pyenvRoot);
   const [venvsDir, setVenvsDir] = useState(settings.venvsDir);
@@ -46,6 +65,7 @@ export function Settings({
   const [updateErr, setUpdateErr] = useState("");
   const [manage, setManage] = useState<PyenvManageInfo | null>(null);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
 
   useEffect(() => {
     api
@@ -73,6 +93,11 @@ export function Settings({
       .then(setShell)
       .catch(() => undefined);
   }, []);
+
+  const asset =
+    updateInfo && updateInfo.hasUpdate
+      ? releaseAsset(status?.platform, status?.arch, updateInfo.latest)
+      : null;
 
   function save() {
     onSave({ ...settings, pyenvRoot: root, venvsDir, updateFeed });
@@ -311,7 +336,7 @@ export function Settings({
               <input
                 className="input mono"
                 value={updateFeed}
-                placeholder="https://api.github.com/repos/owner/repo/releases/latest"
+                placeholder="https://pyenv.tututu.icu/version.json"
                 onChange={(e) => setUpdateFeed(e.target.value)}
               />
               <span className="field-hint">
@@ -325,30 +350,37 @@ export function Settings({
               </div>
             )}
             {updateInfo && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div>
                 {!updateInfo.configured ? (
                   <span className="muted">未配置更新源。</span>
                 ) : updateInfo.hasUpdate ? (
-                  <>
-                    <span className="row-name">发现新版本 {updateInfo.latest}</span>
-                    {updateInfo.notes && (
-                      <div
-                        className="muted selectable"
-                        style={{ whiteSpace: "pre-wrap", fontSize: 12 }}
-                      >
-                        {updateInfo.notes}
-                      </div>
-                    )}
-                    <button
-                      className="btn primary sm"
-                      style={{ alignSelf: "flex-start" }}
-                      onClick={() => api.openURL(updateInfo.url)}
-                      disabled={!updateInfo.url}
-                    >
-                      <Icon name="download" size={13} />
-                      打开下载页
-                    </button>
-                  </>
+                  <div className="update-row">
+                    <div className="row-main">
+                      <div className="row-name">发现新版本 {updateInfo.latest}</div>
+                      <div className="row-desc">当前版本 {updateInfo.current}</div>
+                    </div>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      {asset && (
+                        <button className="btn primary sm" onClick={() => onDownload(asset.url)}>
+                          <Icon name="download" size={13} />
+                          下载安装包
+                        </button>
+                      )}
+                      {updateInfo.notes && (
+                        <button className="btn ghost sm" onClick={() => setNotesOpen(true)}>
+                          查看详情
+                        </button>
+                      )}
+                      {updateInfo.url && (
+                        <button
+                          className="btn ghost sm"
+                          onClick={() => api.openURL(updateInfo.url)}
+                        >
+                          下载页
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 ) : (
                   <span className="muted">已是最新版本（{updateInfo.current}）。</span>
                 )}
@@ -395,6 +427,22 @@ export function Settings({
               <span className="mono">{manage?.root || status?.pyenvRoot}/versions</span>。
             </div>
           )}
+        </Modal>
+      )}
+
+      {notesOpen && updateInfo && (
+        <Modal
+          title={updateInfo.latest ? `pyenv desk ${updateInfo.latest}` : "更新说明"}
+          subtitle="更新说明"
+          onClose={() => setNotesOpen(false)}
+          wide
+          footer={
+            <button className="btn ghost" onClick={() => setNotesOpen(false)}>
+              关闭
+            </button>
+          }
+        >
+          <Notes text={updateInfo.notes || "没有更多说明。"} />
         </Modal>
       )}
     </>

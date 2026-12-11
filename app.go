@@ -8,6 +8,7 @@ import (
 	goruntime "runtime"
 	"sync/atomic"
 
+	"pyenv-desk/internal/download"
 	"pyenv-desk/internal/execx"
 	"pyenv-desk/internal/platform"
 	"pyenv-desk/internal/pyenv"
@@ -20,7 +21,7 @@ import (
 )
 
 // Version is the application version, overridable with -ldflags "-X main.Version=...".
-var Version = "0.2.4"
+var Version = "0.2.5"
 
 // Status describes the detected environment.
 type Status struct {
@@ -30,6 +31,7 @@ type Status struct {
 	PyenvVersion  string `json:"pyenvVersion"`
 	GlobalVersion string `json:"globalVersion"`
 	Platform      string `json:"platform"`
+	Arch          string `json:"arch"`
 	Error         string `json:"error"`
 }
 
@@ -146,6 +148,7 @@ func (a *App) requireClient() error {
 func (a *App) Status() Status {
 	st := Status{
 		Platform:  goruntime.GOOS,
+		Arch:      goruntime.GOARCH,
 		PyenvRoot: a.settings.PyenvRoot,
 		Error:     a.initErr,
 	}
@@ -440,6 +443,20 @@ func (a *App) CheckForUpdate(feed string) (update.Info, error) {
 		feed = a.settings.UpdateFeed
 	}
 	return update.Check(Version, feed)
+}
+
+// DownloadUpdate downloads a release asset into ~/Downloads and reveals it.
+func (a *App) DownloadUpdate(rawURL string) (string, error) {
+	return a.startJob("download", func(ctx context.Context, emit func(string)) error {
+		home, _ := os.UserHomeDir()
+		dest, err := download.Fetch(ctx, rawURL, filepath.Join(home, "Downloads"), emit)
+		if err != nil {
+			return err
+		}
+		emit("已保存到 " + dest)
+		download.Reveal(dest)
+		return nil
+	})
 }
 
 // OpenURL opens a URL in the default browser.

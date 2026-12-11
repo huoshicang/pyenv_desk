@@ -24,6 +24,8 @@ export function CreateVenv(arg1:main.VenvRequest):Promise<string>;
 
 export function DeleteVenv(arg1:string):Promise<void>;
 
+export function DownloadUpdate(arg1:string):Promise<string>;
+
 export function GetSettings():Promise<settings.Settings>;
 
 export function ImportVenv(arg1:string):Promise<void>;

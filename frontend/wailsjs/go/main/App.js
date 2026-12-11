@@ -38,6 +38,10 @@ export function DeleteVenv(arg1) {
   return window['go']['main']['App']['DeleteVenv'](arg1);
 }
 
+export function DownloadUpdate(arg1) {
+  return window['go']['main']['App']['DownloadUpdate'](arg1);
+}
+
 export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }

@@ -37,6 +37,7 @@ export namespace main {
 	    pyenvVersion: string;
 	    globalVersion: string;
 	    platform: string;
+	    arch: string;
 	    error: string;
 	
 	    static createFrom(source: any = {}) {
@@ -51,6 +52,7 @@ export namespace main {
 	        this.pyenvVersion = source["pyenvVersion"];
 	        this.globalVersion = source["globalVersion"];
 	        this.platform = source["platform"];
+	        this.arch = source["arch"];
 	        this.error = source["error"];
 	    }
 	}

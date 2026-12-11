@@ -57,6 +57,7 @@ export const api = {
   toggleFullscreen: () => App.ToggleFullscreen() as Promise<boolean>,
   appVersion: () => App.AppVersion() as Promise<string>,
   checkForUpdate: (feed: string) => App.CheckForUpdate(feed) as Promise<UpdateInfo>,
+  downloadUpdate: (url: string) => App.DownloadUpdate(url),
   openURL: (url: string) => App.OpenURL(url),
 };
 
