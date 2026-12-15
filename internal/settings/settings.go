@@ -11,11 +11,13 @@ import (
 
 // Settings is the persisted application configuration.
 type Settings struct {
-	PyenvRoot     string   `json:"pyenvRoot"`
-	VenvsDir      string   `json:"venvsDir"`
-	Theme         string   `json:"theme"`
-	ImportedVenvs []string `json:"importedVenvs"`
-	UpdateFeed    string   `json:"updateFeed"`
+	PyenvRoot         string   `json:"pyenvRoot"`
+	VenvsDir          string   `json:"venvsDir"`
+	Theme             string   `json:"theme"`
+	ImportedVenvs     []string `json:"importedVenvs"`
+	UpdateFeed        string   `json:"updateFeed"`
+	PipIndexURL       string   `json:"pipIndexUrl"`
+	PythonBuildMirror string   `json:"pythonBuildMirror"`
 }
 
 // Defaults returns settings pointing at the standard locations.

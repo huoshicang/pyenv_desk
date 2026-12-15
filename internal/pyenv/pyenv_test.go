@@ -102,6 +102,22 @@ func TestHasInstalledVersions(t *testing.T) {
 	}
 }
 
+func TestSpecIncludesBuildMirror(t *testing.T) {
+	c := &Client{Root: "/py", BuildMirror: "https://mirrors.huaweicloud.com/python"}
+	spec := c.spec()
+	joined := strings.Join(spec.Env, "\n")
+	if !strings.Contains(joined, "PYTHON_BUILD_MIRROR_URL=https://mirrors.huaweicloud.com/python") {
+		t.Fatalf("spec env missing build mirror")
+	}
+	if !strings.Contains(joined, "PYENV_ROOT=/py") {
+		t.Fatalf("spec env missing PYENV_ROOT")
+	}
+	plain := (&Client{Root: "/py"}).spec()
+	if strings.Contains(strings.Join(plain.Env, "\n"), "PYTHON_BUILD_MIRROR_URL") {
+		t.Fatalf("empty build mirror should not set env var")
+	}
+}
+
 func TestUninstallRefusesGlobal(t *testing.T) {
 	f := fakeRunner{out: map[string]execx.Result{
 		"global": {Stdout: "3.12.0\n", Code: 0},

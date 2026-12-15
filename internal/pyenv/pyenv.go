@@ -22,10 +22,11 @@ type Version struct {
 
 // Client shells out to a pyenv binary.
 type Client struct {
-	Runner  execx.Runner
-	Bin     string
-	Root    string
-	Version string
+	Runner      execx.Runner
+	Bin         string
+	Root        string
+	Version     string
+	BuildMirror string
 }
 
 // Detect finds pyenv and builds a client. rootOverride wins when it looks like a
@@ -74,6 +75,9 @@ func (c *Client) command(args []string) (string, []string) {
 func (c *Client) spec() execx.Spec {
 	env := append([]string{}, os.Environ()...)
 	env = append(env, "PYENV_ROOT="+c.Root)
+	if c.BuildMirror != "" {
+		env = append(env, "PYTHON_BUILD_MIRROR_URL="+c.BuildMirror)
+	}
 	return execx.Spec{Env: env}
 }
 

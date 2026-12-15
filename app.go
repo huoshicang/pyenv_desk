@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"sync"
 	"sync/atomic"
 
 	"pyenv-desk/internal/download"
@@ -21,7 +23,7 @@ import (
 )
 
 // Version is the application version, overridable with -ldflags "-X main.Version=...".
-var Version = "0.2.7"
+var Version = "0.2.8"
 
 // Status describes the detected environment.
 type Status struct {
@@ -76,11 +78,17 @@ type App struct {
 	venvs    *venv.Manager
 	initErr  string
 	jobSeq   int64
+	jobMu    sync.Mutex
+	jobs     map[string]context.CancelFunc
 }
 
 // NewApp builds the application and detects pyenv.
 func NewApp() *App {
-	a := &App{runner: execx.OS{}, settings: settings.Load()}
+	a := &App{
+		runner:   execx.OS{},
+		settings: settings.Load(),
+		jobs:     map[string]context.CancelFunc{},
+	}
 	a.configure()
 	return a
 }
@@ -91,6 +99,7 @@ func (a *App) configure() {
 		a.client = nil
 		a.initErr = err.Error()
 	} else {
+		c.BuildMirror = a.settings.PythonBuildMirror
 		a.client = c
 		a.initErr = ""
 	}
@@ -99,10 +108,11 @@ func (a *App) configure() {
 		root = a.client.Root
 	}
 	a.venvs = &venv.Manager{
-		Runner:    a.runner,
-		PyenvRoot: root,
-		VenvsDir:  a.settings.VenvsDir,
-		Imported:  a.settings.ImportedVenvs,
+		Runner:      a.runner,
+		PyenvRoot:   root,
+		VenvsDir:    a.settings.VenvsDir,
+		Imported:    a.settings.ImportedVenvs,
+		PipIndexURL: a.settings.PipIndexURL,
 	}
 }
 
@@ -122,19 +132,48 @@ func (a *App) startJob(kind string, fn func(ctx context.Context, emit func(strin
 		return "", fmt.Errorf("application is not ready")
 	}
 	id := fmt.Sprintf("%s-%d", kind, atomic.AddInt64(&a.jobSeq, 1))
-	ctx := a.ctx
+	parent := a.ctx
+	ctx, cancel := context.WithCancel(parent)
+	a.jobMu.Lock()
+	if a.jobs == nil {
+		a.jobs = map[string]context.CancelFunc{}
+	}
+	a.jobs[id] = cancel
+	a.jobMu.Unlock()
 	go func() {
+		defer func() {
+			a.jobMu.Lock()
+			delete(a.jobs, id)
+			a.jobMu.Unlock()
+			cancel()
+		}()
 		emit := func(line string) {
-			wruntime.EventsEmit(ctx, "job:log", jobLog{JobID: id, Line: line})
+			wruntime.EventsEmit(parent, "job:log", jobLog{JobID: id, Line: line})
 		}
 		err := fn(ctx, emit)
 		done := jobDone{JobID: id, OK: err == nil}
 		if err != nil {
-			done.Error = err.Error()
+			if errors.Is(ctx.Err(), context.Canceled) {
+				done.Error = "已取消"
+			} else {
+				done.Error = err.Error()
+			}
 		}
-		wruntime.EventsEmit(ctx, "job:done", done)
+		wruntime.EventsEmit(parent, "job:done", done)
 	}()
 	return id, nil
+}
+
+// CancelJob cancels a running background job by id.
+func (a *App) CancelJob(id string) error {
+	a.jobMu.Lock()
+	cancel, ok := a.jobs[id]
+	a.jobMu.Unlock()
+	if !ok {
+		return fmt.Errorf("任务不存在或已结束")
+	}
+	cancel()
+	return nil
 }
 
 func (a *App) requireClient() error {
@@ -315,6 +354,52 @@ func (a *App) dropImported(path string) bool {
 	return removed
 }
 
+// EnvPackages lists the distributions installed in a virtualenv.
+func (a *App) EnvPackages(path string) ([]venv.Package, error) {
+	if path == "" {
+		return []venv.Package{}, nil
+	}
+	return a.venvs.EnvPackages(path)
+}
+
+// InstallPackages installs packages into a virtualenv as a background job.
+func (a *App) InstallPackages(path string, specs []string) (string, error) {
+	if path == "" {
+		return "", fmt.Errorf("环境路径不能为空")
+	}
+	return a.startJob("pip", func(ctx context.Context, emit func(string)) error {
+		return a.venvs.InstallPackages(ctx, path, specs, emit)
+	})
+}
+
+// UninstallPackage removes a package from a virtualenv as a background job.
+func (a *App) UninstallPackage(path, name string) (string, error) {
+	if path == "" {
+		return "", fmt.Errorf("环境路径不能为空")
+	}
+	return a.startJob("pip", func(ctx context.Context, emit func(string)) error {
+		return a.venvs.UninstallPackage(ctx, path, name, emit)
+	})
+}
+
+// InstallRequirements installs a requirements file into a virtualenv.
+func (a *App) InstallRequirements(path, file string) (string, error) {
+	if path == "" {
+		return "", fmt.Errorf("环境路径不能为空")
+	}
+	return a.startJob("pip", func(ctx context.Context, emit func(string)) error {
+		return a.venvs.InstallRequirements(ctx, path, file, emit)
+	})
+}
+
+// ExportRequirements writes pip freeze output for a virtualenv to dest.
+func (a *App) ExportRequirements(path, dest string) (string, error) {
+	if path == "" {
+		return "", fmt.Errorf("环境路径不能为空")
+	}
+	return a.venvs.ExportRequirements(path, dest)
+}
+
 // ActivateInfo returns the activation command for a virtualenv.
 func (a *App) ActivateInfo(path string) ActivateInfo {
 	return ActivateInfo{Command: a.venvs.ActivateCommand(path), VenvPython: platform.VenvPython(path)}
@@ -382,6 +467,38 @@ func (a *App) ChooseDirectory(title string) (string, error) {
 		title = "Select folder"
 	}
 	return wruntime.OpenDirectoryDialog(a.ctx, wruntime.OpenDialogOptions{Title: title})
+}
+
+// ChooseFile opens a native file picker for requirements files.
+func (a *App) ChooseFile(title string) (string, error) {
+	if title == "" {
+		title = "选择文件"
+	}
+	return wruntime.OpenFileDialog(a.ctx, wruntime.OpenDialogOptions{
+		Title: title,
+		Filters: []wruntime.FileFilter{
+			{DisplayName: "requirements.txt", Pattern: "*.txt"},
+			{DisplayName: "所有文件", Pattern: "*"},
+		},
+	})
+}
+
+// ChooseSaveFile opens a native save dialog with a default filename.
+func (a *App) ChooseSaveFile(title, defaultName string) (string, error) {
+	if title == "" {
+		title = "保存文件"
+	}
+	if defaultName == "" {
+		defaultName = "requirements.txt"
+	}
+	return wruntime.SaveFileDialog(a.ctx, wruntime.SaveDialogOptions{
+		Title:           title,
+		DefaultFilename: defaultName,
+		Filters: []wruntime.FileFilter{
+			{DisplayName: "requirements.txt", Pattern: "*.txt"},
+			{DisplayName: "所有文件", Pattern: "*"},
+		},
+	})
 }
 
 // CopyText writes text to the clipboard.

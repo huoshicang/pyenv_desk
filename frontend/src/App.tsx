@@ -41,6 +41,8 @@ const EMPTY_SETTINGS = {
   theme: "system",
   importedVenvs: [],
   updateFeed: "",
+  pipIndexUrl: "",
+  pythonBuildMirror: "",
 } as AppSettings;
 
 export function App() {
@@ -52,6 +54,7 @@ export function App() {
   const [message, setMessage] = useState<StatusMessage | null>(null);
   const [job, setJob] = useState<JobState | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [packagesRev, setPackagesRev] = useState(0);
 
   const timer = useRef<number | undefined>(undefined);
   const onDoneRef = useRef<((ok: boolean, error?: string) => void) | null>(null);
@@ -258,6 +261,63 @@ export function App() {
     }
   }
 
+  function handleInstallPackages(path: string, specs: string[]) {
+    const label = specs.join(" ");
+    runJob(
+      "pip",
+      `正在安装 ${label}`,
+      () => api.installPackages(path, specs),
+      (ok, error) => {
+        notify(ok ? `已安装 ${label}` : error || "安装失败", ok ? "ok" : "err");
+        if (ok) setPackagesRev((n) => n + 1);
+      }
+    );
+  }
+
+  function handleUninstallPackage(path: string, name: string) {
+    runJob(
+      "pip",
+      `正在卸载 ${name}`,
+      () => api.uninstallPackage(path, name),
+      (ok, error) => {
+        notify(ok ? `已卸载 ${name}` : error || "卸载失败", ok ? "ok" : "err");
+        if (ok) setPackagesRev((n) => n + 1);
+      }
+    );
+  }
+
+  function handleInstallRequirements(path: string, file: string) {
+    runJob(
+      "pip",
+      "正在安装 requirements.txt 依赖",
+      () => api.installRequirements(path, file),
+      (ok, error) => {
+        notify(ok ? "依赖安装完成" : error || "依赖安装失败", ok ? "ok" : "err");
+        if (ok) setPackagesRev((n) => n + 1);
+      }
+    );
+  }
+
+  async function handleExportRequirements(path: string) {
+    try {
+      const dest = await api.chooseSaveFile("导出 requirements.txt", "requirements.txt");
+      if (!dest) return;
+      const saved = await api.exportRequirements(path, dest);
+      notify(`已导出到 ${saved}`, "ok");
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
+  async function handleCancelJob() {
+    if (!job?.id) return;
+    try {
+      await api.cancelJob(job.id);
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
   async function handleSaveSettings(next: AppSettings) {
     try {
       await api.saveSettings(next);
@@ -372,11 +432,16 @@ export function App() {
                 installed={installed}
                 settings={settings}
                 busy={!!job?.running}
+                packagesRev={packagesRev}
                 onRefresh={loadAll}
                 onCreate={handleCreateVenv}
                 onDelete={handleDeleteVenv}
                 onImport={handleImportVenv}
                 onRemove={handleRemoveVenv}
+                onInstallPackages={handleInstallPackages}
+                onUninstallPackage={handleUninstallPackage}
+                onInstallRequirements={handleInstallRequirements}
+                onExportRequirements={handleExportRequirements}
               />
             )}
             {page === "settings" && (
@@ -408,6 +473,11 @@ export function App() {
           footer={
             <>
               {job.running && <span className="spinner" style={{ marginRight: "auto" }} />}
+              {job.running && job.id && (
+                <button className="btn danger" onClick={handleCancelJob}>
+                  取消
+                </button>
+              )}
               <button className="btn ghost" onClick={() => setJob(null)}>
                 {job.running ? "隐藏" : "关闭"}
               </button>

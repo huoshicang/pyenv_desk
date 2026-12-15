@@ -18,12 +18,24 @@ export function Available() {
   return window['go']['main']['App']['Available']();
 }
 
+export function CancelJob(arg1) {
+  return window['go']['main']['App']['CancelJob'](arg1);
+}
+
 export function CheckForUpdate(arg1) {
   return window['go']['main']['App']['CheckForUpdate'](arg1);
 }
 
 export function ChooseDirectory(arg1) {
   return window['go']['main']['App']['ChooseDirectory'](arg1);
+}
+
+export function ChooseFile(arg1) {
+  return window['go']['main']['App']['ChooseFile'](arg1);
+}
+
+export function ChooseSaveFile(arg1, arg2) {
+  return window['go']['main']['App']['ChooseSaveFile'](arg1, arg2);
 }
 
 export function CopyText(arg1) {
@@ -42,6 +54,14 @@ export function DownloadUpdate(arg1) {
   return window['go']['main']['App']['DownloadUpdate'](arg1);
 }
 
+export function EnvPackages(arg1) {
+  return window['go']['main']['App']['EnvPackages'](arg1);
+}
+
+export function ExportRequirements(arg1, arg2) {
+  return window['go']['main']['App']['ExportRequirements'](arg1, arg2);
+}
+
 export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
@@ -50,12 +70,20 @@ export function ImportVenv(arg1) {
   return window['go']['main']['App']['ImportVenv'](arg1);
 }
 
+export function InstallPackages(arg1, arg2) {
+  return window['go']['main']['App']['InstallPackages'](arg1, arg2);
+}
+
 export function InstallPyenv() {
   return window['go']['main']['App']['InstallPyenv']();
 }
 
 export function InstallPython(arg1) {
   return window['go']['main']['App']['InstallPython'](arg1);
+}
+
+export function InstallRequirements(arg1, arg2) {
+  return window['go']['main']['App']['InstallRequirements'](arg1, arg2);
 }
 
 export function Installed() {
@@ -116,6 +144,10 @@ export function Status() {
 
 export function ToggleFullscreen() {
   return window['go']['main']['App']['ToggleFullscreen']();
+}
+
+export function UninstallPackage(arg1, arg2) {
+  return window['go']['main']['App']['UninstallPackage'](arg1, arg2);
 }
 
 export function UninstallPyenv() {

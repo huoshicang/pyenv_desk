@@ -143,6 +143,47 @@ func TestResolveEnvDir(t *testing.T) {
 	}
 }
 
+func TestVenvHealthFlags(t *testing.T) {
+	root := t.TempDir()
+	env := filepath.Join(root, "broken-env")
+	sp := filepath.Join(env, "lib", "python3.12", "site-packages")
+	if err := os.MkdirAll(sp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := "home = /no/such/python/bin\nversion = 3.12.0\n"
+	if err := os.WriteFile(filepath.Join(env, "pyvenv.cfg"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	py := platform.VenvPython(env)
+	if err := os.MkdirAll(filepath.Dir(py), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/no/such/python", py); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/no/such/pkg", filepath.Join(sp, "ghost")); err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(root, "realpkg")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(sp, "real")); err != nil {
+		t.Fatal(err)
+	}
+
+	v := read(env)
+	if !v.PythonMissing || !v.BaseMissing || v.BrokenLinks != 1 || v.Linked != 2 {
+		t.Fatalf("unexpected health flags: %+v", v)
+	}
+
+	m := &Manager{PyenvRoot: filepath.Join(root, "pyenv"), VenvsDir: root}
+	list := m.List()
+	if len(list) != 1 || list[0].Name != "broken-env" || !list[0].PythonMissing {
+		t.Fatalf("broken env should still be listed with warnings: %+v", list)
+	}
+}
+
 func TestListFindsManagedVenv(t *testing.T) {
 	root := t.TempDir()
 	venvsDir := filepath.Join(root, "venvs")

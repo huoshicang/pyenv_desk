@@ -57,6 +57,8 @@ export function Settings({
   const [root, setRoot] = useState(settings.pyenvRoot);
   const [venvsDir, setVenvsDir] = useState(settings.venvsDir);
   const [updateFeed, setUpdateFeed] = useState(settings.updateFeed);
+  const [pipIndex, setPipIndex] = useState(settings.pipIndexUrl);
+  const [pythonMirror, setPythonMirror] = useState(settings.pythonBuildMirror);
   const [shell, setShell] = useState<ShellInitInfo | null>(null);
   const [applied, setApplied] = useState(false);
   const [version, setVersion] = useState("");
@@ -78,7 +80,15 @@ export function Settings({
     setRoot(settings.pyenvRoot);
     setVenvsDir(settings.venvsDir);
     setUpdateFeed(settings.updateFeed);
-  }, [settings.pyenvRoot, settings.venvsDir, settings.updateFeed]);
+    setPipIndex(settings.pipIndexUrl);
+    setPythonMirror(settings.pythonBuildMirror);
+  }, [
+    settings.pyenvRoot,
+    settings.venvsDir,
+    settings.updateFeed,
+    settings.pipIndexUrl,
+    settings.pythonBuildMirror,
+  ]);
 
   useEffect(() => {
     api
@@ -100,11 +110,26 @@ export function Settings({
       : null;
 
   function save() {
-    onSave({ ...settings, pyenvRoot: root, venvsDir, updateFeed });
+    onSave({
+      ...settings,
+      pyenvRoot: root,
+      venvsDir,
+      updateFeed,
+      pipIndexUrl: pipIndex,
+      pythonBuildMirror: pythonMirror,
+    });
   }
 
   function setTheme(theme: string) {
-    onSave({ ...settings, pyenvRoot: root, venvsDir, updateFeed, theme });
+    onSave({
+      ...settings,
+      pyenvRoot: root,
+      venvsDir,
+      updateFeed,
+      pipIndexUrl: pipIndex,
+      pythonBuildMirror: pythonMirror,
+      theme,
+    });
   }
 
   async function checkUpdates() {
@@ -193,6 +218,54 @@ export function Settings({
                 </button>
               </div>
               <span className="field-hint">新建虚拟环境的默认位置。</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="group">
+          <div className="group-head">
+            <span className="group-title">镜像与加速</span>
+          </div>
+          <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 16 }}>
+            <div className="field">
+              <div className="pkg-head">
+                <label className="field-label">pip 镜像（--index-url）</label>
+                <button
+                  className="btn ghost sm"
+                  type="button"
+                  onClick={() => setPipIndex("https://pypi.tuna.tsinghua.edu.cn/simple")}
+                >
+                  填入清华源
+                </button>
+              </div>
+              <input
+                className="input mono"
+                value={pipIndex}
+                placeholder="https://pypi.tuna.tsinghua.edu.cn/simple"
+                onChange={(e) => setPipIndex(e.target.value)}
+              />
+              <span className="field-hint">安装依赖时传给该环境的 pip；留空则使用默认 PyPI。</span>
+            </div>
+            <div className="field">
+              <div className="pkg-head">
+                <label className="field-label">Python 源码镜像（PYTHON_BUILD_MIRROR_URL）</label>
+                <button
+                  className="btn ghost sm"
+                  type="button"
+                  onClick={() => setPythonMirror("https://mirrors.huaweicloud.com/python")}
+                >
+                  填入华为云
+                </button>
+              </div>
+              <input
+                className="input mono"
+                value={pythonMirror}
+                placeholder="https://mirrors.huaweicloud.com/python"
+                onChange={(e) => setPythonMirror(e.target.value)}
+              />
+              <span className="field-hint">
+                安装 Python 版本时替换 python.org 下载源，加速源码包下载；留空则使用官方源。
+              </span>
             </div>
           </div>
         </div>

@@ -1,4 +1,15 @@
-## pyenv desk 0.2.7
+## pyenv desk 0.2.8
+
+- **虚拟环境包管理**：查看已安装包、安装/卸载包、从 `requirements.txt` 安装、导出 `requirements.txt`
+- 后台任务支持**取消**（终止整个进程组）
+- **虚拟环境健康检查**：解释器缺失、基础版本缺失、软链断链提示
+- 设置新增 **pip 镜像** 与 **Python 源码镜像**（`PYTHON_BUILD_MIRROR_URL`）
+- 包列表优先使用 `pip list --format=json`（命令行），失败时回退
+- 弹窗按 Esc 只关闭最上层
+
+---
+
+### 0.2.7
 
 - pyenv / brew 的查找改为**命令行**：通过登录 shell 的 `whence -p` / `type -P` 解析，不再枚举候选目录
 - Python 版本列表使用 `pyenv versions --bare`，根目录使用 `pyenv root`

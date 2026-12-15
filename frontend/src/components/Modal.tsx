@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode } from "react";
 import { Icon } from "./Icon";
 
+const modalStack: symbol[] = [];
+
 interface Props {
   title: string;
   subtitle?: string;
@@ -13,14 +15,20 @@ interface Props {
 
 export function Modal({ title, subtitle, onClose, children, footer, wide, dismissable = true }: Props) {
   useEffect(() => {
+    const id = Symbol("modal");
+    modalStack.push(id);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && dismissable) {
+      if (e.key === "Escape" && dismissable && modalStack[modalStack.length - 1] === id) {
         e.stopPropagation();
         onClose();
       }
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      const idx = modalStack.lastIndexOf(id);
+      if (idx >= 0) modalStack.splice(idx, 1);
+    };
   }, [onClose, dismissable]);
 
   return (

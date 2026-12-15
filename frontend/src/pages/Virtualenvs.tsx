@@ -16,11 +16,16 @@ interface Props {
   installed: PythonVersion[];
   settings: AppSettings | null;
   busy: boolean;
+  packagesRev: number;
   onRefresh: () => void;
   onCreate: (req: VenvRequest, activate: boolean) => void;
   onDelete: (path: string) => void;
   onImport: () => void;
   onRemove: (path: string) => void;
+  onInstallPackages: (path: string, specs: string[]) => void;
+  onUninstallPackage: (path: string, name: string) => void;
+  onInstallRequirements: (path: string, file: string) => void;
+  onExportRequirements: (path: string) => void;
 }
 
 function joinPath(dir: string, name: string) {
@@ -33,15 +38,23 @@ export function Virtualenvs({
   installed,
   settings,
   busy,
+  packagesRev,
   onRefresh,
   onCreate,
   onDelete,
   onImport,
   onRemove,
+  onInstallPackages,
+  onUninstallPackage,
+  onInstallRequirements,
+  onExportRequirements,
 }: Props) {
   const [newOpen, setNewOpen] = useState(false);
   const [activating, setActivating] = useState<VenvInfo | null>(null);
   const [deleting, setDeleting] = useState<VenvInfo | null>(null);
+  const [managing, setManaging] = useState<VenvInfo | null>(null);
+
+  const unhealthy = venvs.filter((v) => v.pythonMissing || v.baseMissing || v.brokenLinks > 0);
 
   return (
     <>
@@ -70,6 +83,20 @@ export function Virtualenvs({
           </button>
         </div>
       </div>
+
+      {unhealthy.length > 0 && (
+        <div className="alert" style={{ marginBottom: 16 }}>
+          <Icon name="alert" size={16} />
+          <div className="alert-body">
+            有 {unhealthy.length} 个虚拟环境存在问题：
+            {unhealthy
+              .slice(0, 3)
+              .map((v) => v.name)
+              .join("、")}
+            {unhealthy.length > 3 ? " 等" : ""}。通常是基础 Python 版本被卸载，或软链继承的源环境已被删除。
+          </div>
+        </div>
+      )}
 
       <div className="group">
         <div className="group-head">
@@ -116,10 +143,17 @@ export function Virtualenvs({
                     {v.linked > 0 && <span className="badge accent">软链 {v.linked}</span>}
                     {v.systemSite && <span className="badge warn">system-site</span>}
                     {v.imported && <span className="badge muted">导入</span>}
+                    {v.pythonMissing && <span className="badge warn">解释器缺失</span>}
+                    {v.baseMissing && <span className="badge warn">基础版本缺失</span>}
+                    {v.brokenLinks > 0 && <span className="badge warn">断链 {v.brokenLinks}</span>}
                   </div>
                   <div className="row-desc mono selectable">{v.path}</div>
                 </div>
                 <div className="row-actions">
+                  <button className="btn ghost sm" onClick={() => setManaging(v)}>
+                    <Icon name="box" size={12} />
+                    包管理
+                  </button>
                   <button className="btn ghost sm" onClick={() => setActivating(v)}>
                     <Icon name="play" size={12} />
                     激活
@@ -165,6 +199,19 @@ export function Virtualenvs({
       )}
 
       {activating && <ActivateModal venv={activating} onClose={() => setActivating(null)} />}
+
+      {managing && (
+        <PackagesModal
+          venv={managing}
+          busy={busy}
+          rev={packagesRev}
+          onClose={() => setManaging(null)}
+          onInstall={onInstallPackages}
+          onUninstall={onUninstallPackage}
+          onInstallRequirements={onInstallRequirements}
+          onExport={onExportRequirements}
+        />
+      )}
 
       {deleting && (
         <Modal
@@ -446,6 +493,212 @@ function NewVenvModal({
         </>
       )}
     </Modal>
+  );
+}
+
+function PackagesModal({
+  venv,
+  busy,
+  rev,
+  onClose,
+  onInstall,
+  onUninstall,
+  onInstallRequirements,
+  onExport,
+}: {
+  venv: VenvInfo;
+  busy: boolean;
+  rev: number;
+  onClose: () => void;
+  onInstall: (path: string, specs: string[]) => void;
+  onUninstall: (path: string, name: string) => void;
+  onInstallRequirements: (path: string, file: string) => void;
+  onExport: (path: string) => void;
+}) {
+  const [packages, setPackages] = useState<PythonPackage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState("");
+  const [query, setQuery] = useState("");
+  const [spec, setSpec] = useState("");
+  const [tick, setTick] = useState(0);
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setLoadErr("");
+    api
+      .envPackages(venv.path)
+      .then((list) => {
+        if (!alive) return;
+        setPackages(list);
+        setLoading(false);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setPackages([]);
+        setLoadErr(String(e));
+        setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [venv.path, rev, tick]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return needle ? packages.filter((p) => p.name.toLowerCase().includes(needle)) : packages;
+  }, [packages, query]);
+
+  function install() {
+    const specs = spec.trim().split(/\s+/).filter(Boolean);
+    if (specs.length === 0) return;
+    onInstall(venv.path, specs);
+    setSpec("");
+  }
+
+  async function pickRequirements() {
+    const file = await api.chooseFile("选择 requirements.txt");
+    if (file) onInstallRequirements(venv.path, file);
+  }
+
+  return (
+    <>
+      <Modal
+        title={`${venv.name} · 包管理`}
+        subtitle="查看已安装的包，安装、卸载依赖，或导入/导出 requirements.txt。"
+        onClose={onClose}
+        wide
+        footer={
+          <>
+            <button className="btn ghost sm" onClick={pickRequirements} disabled={busy}>
+              <Icon name="folder" size={13} />
+              从 requirements.txt 安装
+            </button>
+            <button className="btn ghost sm" onClick={() => onExport(venv.path)} disabled={busy}>
+              <Icon name="download" size={13} />
+              导出 requirements.txt
+            </button>
+            <span className="grow" />
+            <button className="btn ghost" onClick={onClose}>
+              关闭
+            </button>
+          </>
+        }
+      >
+        <div className="field">
+          <label className="field-label">安装包</label>
+          <div className="inline-field">
+            <input
+              className="input mono"
+              placeholder="requests==2.32.0 或 flask"
+              value={spec}
+              onChange={(e) => setSpec(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") install();
+              }}
+              disabled={busy}
+            />
+            <button className="btn primary sm" onClick={install} disabled={busy || !spec.trim()}>
+              <Icon name="plus" size={13} />
+              安装
+            </button>
+          </div>
+          <span className="field-hint">支持版本约束；多个包用空格分隔。使用该环境自带的 pip 安装。</span>
+        </div>
+
+        <div className="inline-field">
+          <div className="search" style={{ flex: 1 }}>
+            <Icon name="search" size={14} />
+            <input
+              className="input"
+              placeholder="搜索已安装的包"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <button
+            className="btn ghost icon"
+            title="刷新包列表"
+            onClick={() => setTick((t) => t + 1)}
+            disabled={loading}
+          >
+            <Icon name="refresh" size={13} />
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="empty" style={{ padding: 20 }}>
+            <div className="spinner" />
+            <div className="empty-sub">正在读取已安装的包…</div>
+          </div>
+        ) : loadErr ? (
+          <div className="alert">
+            <Icon name="alert" size={16} />
+            <div className="alert-body">{loadErr}</div>
+          </div>
+        ) : packages.length === 0 ? (
+          <div className="empty-sub" style={{ padding: "4px 0" }}>
+            这个环境里还没有安装任何包。
+          </div>
+        ) : (
+          <>
+            <div className="muted" style={{ fontSize: 11.5 }}>
+              共 {packages.length} 个包{query.trim() ? `，匹配 ${filtered.length} 个` : ""}
+            </div>
+            <div className="pkg-list" style={{ maxHeight: 280 }}>
+              {filtered.length === 0 && (
+                <div className="empty-sub" style={{ padding: 16 }}>
+                  没有匹配的包
+                </div>
+              )}
+              {filtered.map((p) => (
+                <div className="pkg-row" key={p.name} style={{ cursor: "default" }}>
+                  <span className="pkg-name">{p.name}</span>
+                  {p.version && <span className="pkg-ver mono muted">{p.version}</span>}
+                  <button
+                    className="btn danger sm"
+                    disabled={busy}
+                    onClick={() => setPendingDelete(p.name)}
+                    title={`从环境卸载 ${p.name}`}
+                  >
+                    <Icon name="trash" size={12} />
+                    卸载
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </Modal>
+
+      {pendingDelete && (
+        <Modal
+          title={`卸载 ${pendingDelete}？`}
+          subtitle={`将从 ${venv.name} 中移除这个包。`}
+          onClose={() => setPendingDelete(null)}
+          footer={
+            <>
+              <button className="btn ghost" onClick={() => setPendingDelete(null)}>
+                取消
+              </button>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  onUninstall(venv.path, pendingDelete);
+                  setPendingDelete(null);
+                }}
+              >
+                <Icon name="trash" size={14} />
+                卸载
+              </button>
+            </>
+          }
+        >
+          <div className="muted">依赖它的其他包可能无法正常导入。</div>
+        </Modal>
+      )}
+    </>
   );
 }
 

@@ -134,6 +134,8 @@ export namespace settings {
 	    theme: string;
 	    importedVenvs: string[];
 	    updateFeed: string;
+	    pipIndexUrl: string;
+	    pythonBuildMirror: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -146,6 +148,8 @@ export namespace settings {
 	        this.theme = source["theme"];
 	        this.importedVenvs = source["importedVenvs"];
 	        this.updateFeed = source["updateFeed"];
+	        this.pipIndexUrl = source["pipIndexUrl"];
+	        this.pythonBuildMirror = source["pythonBuildMirror"];
 	    }
 	}
 
@@ -205,6 +209,9 @@ export namespace venv {
 	    systemSite: boolean;
 	    linked: number;
 	    imported: boolean;
+	    pythonMissing: boolean;
+	    baseMissing: boolean;
+	    brokenLinks: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Venv(source);
@@ -218,6 +225,9 @@ export namespace venv {
 	        this.systemSite = source["systemSite"];
 	        this.linked = source["linked"];
 	        this.imported = source["imported"];
+	        this.pythonMissing = source["pythonMissing"];
+	        this.baseMissing = source["baseMissing"];
+	        this.brokenLinks = source["brokenLinks"];
 	    }
 	}
 

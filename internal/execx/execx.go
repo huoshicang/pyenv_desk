@@ -37,6 +37,7 @@ type OS struct{}
 // Run executes a command and captures both streams.
 func (OS) Run(ctx context.Context, spec Spec, name string, args ...string) Result {
 	cmd := exec.CommandContext(ctx, name, args...)
+	configureCancel(cmd)
 	applySpec(cmd, spec)
 	var out, errb strings.Builder
 	cmd.Stdout = &out
@@ -48,6 +49,7 @@ func (OS) Run(ctx context.Context, spec Spec, name string, args ...string) Resul
 // Stream executes a command and forwards merged stdout/stderr line by line.
 func (OS) Stream(ctx context.Context, spec Spec, name string, args []string, onLine func(string)) Result {
 	cmd := exec.CommandContext(ctx, name, args...)
+	configureCancel(cmd)
 	applySpec(cmd, spec)
 	pr, pw := io.Pipe()
 	cmd.Stdout = pw

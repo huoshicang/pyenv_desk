@@ -18,12 +18,15 @@ var nameSep = regexp.MustCompile(`[-_.]+`)
 
 // Venv describes a virtual environment.
 type Venv struct {
-	Name        string `json:"name"`
-	Path        string `json:"path"`
-	BaseVersion string `json:"baseVersion"`
-	SystemSite  bool   `json:"systemSite"`
-	Linked      int    `json:"linked"`
-	Imported    bool   `json:"imported"`
+	Name          string `json:"name"`
+	Path          string `json:"path"`
+	BaseVersion   string `json:"baseVersion"`
+	SystemSite    bool   `json:"systemSite"`
+	Linked        int    `json:"linked"`
+	Imported      bool   `json:"imported"`
+	PythonMissing bool   `json:"pythonMissing"`
+	BaseMissing   bool   `json:"baseMissing"`
+	BrokenLinks   int    `json:"brokenLinks"`
 }
 
 // Package is a top-level entry in a site-packages directory.
@@ -44,10 +47,11 @@ type CreateOptions struct {
 
 // Manager creates and discovers virtual environments.
 type Manager struct {
-	Runner    execx.Runner
-	PyenvRoot string
-	VenvsDir  string
-	Imported  []string
+	Runner      execx.Runner
+	PyenvRoot   string
+	VenvsDir    string
+	Imported    []string
+	PipIndexURL string
 }
 
 // Create builds a venv and symlinks the selected packages from the base.
@@ -124,7 +128,8 @@ func (m *Manager) List() []Venv {
 		if seen[path] {
 			return
 		}
-		if _, err := os.Stat(platform.VenvPython(path)); err != nil {
+		if _, err := os.Lstat(platform.VenvPython(path)); err != nil &&
+			!fileExists(filepath.Join(path, "pyvenv.cfg")) {
 			return
 		}
 		seen[path] = true
@@ -245,6 +250,7 @@ func quote(s string) string {
 
 func read(path string) Venv {
 	v := Venv{Name: filepath.Base(path), Path: path}
+	home := ""
 	if data, err := os.ReadFile(filepath.Join(path, "pyvenv.cfg")); err == nil {
 		for _, line := range strings.Split(string(data), "\n") {
 			k, val, ok := strings.Cut(line, "=")
@@ -254,6 +260,8 @@ func read(path string) Venv {
 			switch strings.ToLower(strings.TrimSpace(k)) {
 			case "version":
 				v.BaseVersion = strings.TrimSpace(val)
+			case "home":
+				home = strings.TrimSpace(val)
 			case "include-system-site-packages":
 				v.SystemSite = strings.EqualFold(strings.TrimSpace(val), "true")
 			}
@@ -262,15 +270,23 @@ func read(path string) Venv {
 	if v.BaseVersion == "" {
 		v.BaseVersion = detectBaseVersion(path)
 	}
+	if _, err := os.Stat(platform.VenvPython(path)); err != nil {
+		v.PythonMissing = true
+	}
+	if home != "" {
+		if _, err := os.Stat(home); err != nil {
+			v.BaseMissing = true
+		}
+	}
 	if sp, err := findSitePackages(path); err == nil {
 		if entries, err := os.ReadDir(sp); err == nil {
 			for _, e := range entries {
-				n := e.Name()
-				if strings.HasSuffix(n, ".dist-info") || strings.HasSuffix(n, ".egg-info") {
+				if isMetaEntry(e.Name()) || e.Type()&os.ModeSymlink == 0 {
 					continue
 				}
-				if info, err := e.Info(); err == nil && info.Mode()&os.ModeSymlink != 0 {
-					v.Linked++
+				v.Linked++
+				if _, err := os.Stat(filepath.Join(sp, e.Name())); err != nil {
+					v.BrokenLinks++
 				}
 			}
 		}
