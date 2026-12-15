@@ -20,6 +20,7 @@ interface Props {
   onUpdatePyenv: () => void;
   onUninstallPyenv: () => void;
   onDownload: (url: string) => void;
+  onAutoUpdate: (url: string) => void;
 }
 
 const THEME_LABEL: Record<string, string> = {
@@ -53,6 +54,7 @@ export function Settings({
   onUpdatePyenv,
   onUninstallPyenv,
   onDownload,
+  onAutoUpdate,
 }: Props) {
   const [root, setRoot] = useState(settings.pyenvRoot);
   const [venvsDir, setVenvsDir] = useState(settings.venvsDir);
@@ -68,6 +70,7 @@ export function Settings({
   const [manage, setManage] = useState<PyenvManageInfo | null>(null);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [confirmUpdate, setConfirmUpdate] = useState(false);
 
   useEffect(() => {
     api
@@ -432,24 +435,21 @@ export function Settings({
                       <div className="row-name">发现新版本 {updateInfo.latest}</div>
                       <div className="row-desc">当前版本 {updateInfo.current}</div>
                     </div>
-                    <div style={{ display: "flex", gap: 8 }}>
-                      {asset && (
-                        <button className="btn primary sm" onClick={() => onDownload(asset.url)}>
-                          <Icon name="download" size={13} />
-                          下载安装包
-                        </button>
-                      )}
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       {updateInfo.notes && (
                         <button className="btn ghost sm" onClick={() => setNotesOpen(true)}>
                           查看详情
                         </button>
                       )}
-                      {updateInfo.url && (
-                        <button
-                          className="btn ghost sm"
-                          onClick={() => api.openURL(updateInfo.url)}
-                        >
-                          下载页
+                      {asset && (
+                        <button className="btn ghost sm" onClick={() => onDownload(asset.url)}>
+                          仅下载
+                        </button>
+                      )}
+                      {asset && (
+                        <button className="btn primary sm" onClick={() => setConfirmUpdate(true)}>
+                          <Icon name="download" size={13} />
+                          下载并安装
                         </button>
                       )}
                     </div>
@@ -503,6 +503,38 @@ export function Settings({
         </Modal>
       )}
 
+      {confirmUpdate && asset && updateInfo && (
+        <Modal
+          title={`更新到 ${updateInfo.latest}？`}
+          subtitle="将下载并替换当前应用，完成后自动重启。"
+          onClose={() => setConfirmUpdate(false)}
+          footer={
+            <>
+              <button className="btn ghost" onClick={() => setConfirmUpdate(false)}>
+                取消
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  setConfirmUpdate(false);
+                  onAutoUpdate(asset.url);
+                }}
+              >
+                <Icon name="download" size={14} />
+                下载并安装
+              </button>
+            </>
+          }
+        >
+          <div className="muted">
+            当前版本 {updateInfo.current} → 新版本 {updateInfo.latest}。更新期间应用会退出，完成后自动重新打开。
+          </div>
+          <div className="field-hint">
+            如果应用没有写入权限（例如直接从 DMG 运行），会提示改用“仅下载”。
+          </div>
+        </Modal>
+      )}
+
       {notesOpen && updateInfo && (
         <Modal
           title={updateInfo.latest ? `pyenv desk ${updateInfo.latest}` : "更新说明"}
@@ -510,9 +542,16 @@ export function Settings({
           onClose={() => setNotesOpen(false)}
           wide
           footer={
-            <button className="btn ghost" onClick={() => setNotesOpen(false)}>
-              关闭
-            </button>
+            <>
+              {updateInfo.url && (
+                <button className="btn ghost" onClick={() => api.openURL(updateInfo.url)}>
+                  打开发布页
+                </button>
+              )}
+              <button className="btn ghost" onClick={() => setNotesOpen(false)}>
+                关闭
+              </button>
+            </>
           }
         >
           <Notes text={updateInfo.notes || "没有更多说明。"} />

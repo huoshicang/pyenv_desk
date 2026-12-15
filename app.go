@@ -7,13 +7,16 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"pyenv-desk/internal/download"
 	"pyenv-desk/internal/execx"
 	"pyenv-desk/internal/platform"
 	"pyenv-desk/internal/pyenv"
+	"pyenv-desk/internal/selfupdate"
 	"pyenv-desk/internal/settings"
 	"pyenv-desk/internal/shell"
 	"pyenv-desk/internal/update"
@@ -23,7 +26,7 @@ import (
 )
 
 // Version is the application version, overridable with -ldflags "-X main.Version=...".
-var Version = "0.2.8"
+var Version = "0.2.9"
 
 // Status describes the detected environment.
 type Status struct {
@@ -574,6 +577,64 @@ func (a *App) DownloadUpdate(rawURL string) (string, error) {
 		download.Reveal(dest)
 		return nil
 	})
+}
+
+// InstallUpdate downloads and installs a new version, then relaunches the app.
+func (a *App) InstallUpdate(rawURL string) (string, error) {
+	if goruntime.GOOS != "darwin" {
+		return "", fmt.Errorf("当前平台暂不支持一键安装，请使用“仅下载”")
+	}
+	return a.startJob("update", func(ctx context.Context, emit func(string)) error {
+		work, err := os.MkdirTemp("", "pyenv-desk-update-")
+		if err != nil {
+			return err
+		}
+		fail := func(err error) error {
+			_ = os.RemoveAll(work)
+			return err
+		}
+		dmg, err := download.Fetch(ctx, rawURL, work, emit)
+		if err != nil {
+			return fail(err)
+		}
+		newApp, err := selfupdate.ExtractApp(ctx, dmg, work, emit)
+		if err != nil {
+			return fail(err)
+		}
+		appBundle, err := selfupdate.CurrentAppBundle()
+		if err != nil {
+			return fail(err)
+		}
+		if selfupdate.IsTranslocated(appBundle) {
+			return fail(fmt.Errorf("应用正在 App Translocation 中运行，请先把它拖到“应用程序”后再更新"))
+		}
+		if strings.Contains(appBundle, "/build/bin/") {
+			return fail(fmt.Errorf("这是开发构建，请在终端用 make build 更新"))
+		}
+		if !dirWritable(filepath.Dir(appBundle)) {
+			return fail(fmt.Errorf("没有写入 %s 的权限，请使用“仅下载”或手动安装", filepath.Dir(appBundle)))
+		}
+		if err := selfupdate.LaunchReplacer(appBundle, newApp, os.Getpid()); err != nil {
+			return fail(fmt.Errorf("启动更新失败: %w", err))
+		}
+		emit("即将重启并完成更新…")
+		go func() {
+			time.Sleep(800 * time.Millisecond)
+			wruntime.Quit(a.ctx)
+		}()
+		return nil
+	})
+}
+
+func dirWritable(dir string) bool {
+	f, err := os.CreateTemp(dir, ".pyenv-desk-write-")
+	if err != nil {
+		return false
+	}
+	name := f.Name()
+	_ = f.Close()
+	_ = os.Remove(name)
+	return true
 }
 
 // OpenURL opens a URL in the default browser.

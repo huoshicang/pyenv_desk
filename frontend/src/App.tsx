@@ -376,6 +376,17 @@ export function App() {
     );
   }
 
+  function handleInstallUpdate(url: string) {
+    runJob(
+      "update",
+      "正在下载并安装更新",
+      () => api.installUpdate(url),
+      (ok, error) => {
+        if (!ok) notify(error || "更新失败", "err");
+      }
+    );
+  }
+
   async function toggleFullscreen() {
     try {
       setFullscreen(await api.toggleFullscreen());
@@ -454,6 +465,7 @@ export function App() {
                 onUpdatePyenv={handleUpdatePyenv}
                 onUninstallPyenv={handleUninstallPyenv}
                 onDownload={handleDownloadUpdate}
+                onAutoUpdate={handleInstallUpdate}
               />
             )}
           </div>

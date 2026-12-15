@@ -48,6 +48,8 @@ export function InstallPython(arg1:string):Promise<string>;
 
 export function InstallRequirements(arg1:string,arg2:string):Promise<string>;
 
+export function InstallUpdate(arg1:string):Promise<string>;
+
 export function Installed():Promise<Array<pyenv.Version>>;
 
 export function IsFullscreen():Promise<boolean>;

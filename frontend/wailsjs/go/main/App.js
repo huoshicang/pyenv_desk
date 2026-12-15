@@ -86,6 +86,10 @@ export function InstallRequirements(arg1, arg2) {
   return window['go']['main']['App']['InstallRequirements'](arg1, arg2);
 }
 
+export function InstallUpdate(arg1) {
+  return window['go']['main']['App']['InstallUpdate'](arg1);
+}
+
 export function Installed() {
   return window['go']['main']['App']['Installed']();
 }

@@ -66,6 +66,7 @@ export const api = {
   appVersion: () => App.AppVersion() as Promise<string>,
   checkForUpdate: (feed: string) => App.CheckForUpdate(feed) as Promise<UpdateInfo>,
   downloadUpdate: (url: string) => App.DownloadUpdate(url),
+  installUpdate: (url: string) => App.InstallUpdate(url),
   openURL: (url: string) => App.OpenURL(url),
 };
 
