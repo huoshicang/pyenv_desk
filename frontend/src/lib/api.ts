@@ -13,6 +13,7 @@ export type UpdateInfo = models.update.Info;
 export type AppSettings = models.settings.Settings;
 export type ActivateInfo = models.main.ActivateInfo;
 export type ShellInitInfo = models.main.ShellInitInfo;
+export type ProjectVersionInfo = models.main.ProjectVersionInfo;
 
 export interface JobLog {
   jobId: string;
@@ -33,6 +34,8 @@ export const api = {
   uninstallPython: (version: string) => App.UninstallPython(version),
   setGlobal: (version: string) => App.SetGlobal(version),
   setLocal: (dir: string, version: string) => App.SetLocal(dir, version),
+  clearLocal: (dir: string) => App.ClearLocal(dir),
+  projectVersion: (dir: string) => App.ProjectVersion(dir) as Promise<ProjectVersionInfo>,
   rehash: () => App.Rehash(),
   installPyenv: () => App.InstallPyenv(),
   pyenvInstallMethod: () => App.PyenvInstallMethod() as Promise<PyenvInstallMethod>,
@@ -51,6 +54,8 @@ export const api = {
   cancelJob: (id: string) => App.CancelJob(id),
   createVenv: (req: VenvRequest) => App.CreateVenv(req),
   deleteVenv: (path: string) => App.DeleteVenv(path),
+  cloneVenv: (path: string, target: string) => App.CloneVenv(path, target),
+  renameVenv: (path: string, newName: string) => App.RenameVenv(path, newName) as Promise<string>,
   importVenv: (path: string) => App.ImportVenv(path),
   removeVenv: (path: string) => App.RemoveVenv(path),
   activateInfo: (path: string) => App.ActivateInfo(path) as Promise<ActivateInfo>,
@@ -59,6 +64,7 @@ export const api = {
   saveSettings: (s: AppSettings) => App.SaveSettings(s),
   shellInit: () => App.ShellInit() as Promise<ShellInitInfo>,
   applyShellInit: () => App.ApplyShellInit() as Promise<string>,
+  removeShellInit: () => App.RemoveShellInit() as Promise<string>,
   chooseDirectory: (title: string) => App.ChooseDirectory(title),
   copyText: (text: string) => App.CopyText(text),
   isFullscreen: () => App.IsFullscreen() as Promise<boolean>,

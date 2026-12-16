@@ -38,6 +38,14 @@ export function ChooseSaveFile(arg1, arg2) {
   return window['go']['main']['App']['ChooseSaveFile'](arg1, arg2);
 }
 
+export function ClearLocal(arg1) {
+  return window['go']['main']['App']['ClearLocal'](arg1);
+}
+
+export function CloneVenv(arg1, arg2) {
+  return window['go']['main']['App']['CloneVenv'](arg1, arg2);
+}
+
 export function CopyText(arg1) {
   return window['go']['main']['App']['CopyText'](arg1);
 }
@@ -110,6 +118,10 @@ export function OpenURL(arg1) {
   return window['go']['main']['App']['OpenURL'](arg1);
 }
 
+export function ProjectVersion(arg1) {
+  return window['go']['main']['App']['ProjectVersion'](arg1);
+}
+
 export function PyenvInstallMethod() {
   return window['go']['main']['App']['PyenvInstallMethod']();
 }
@@ -122,8 +134,16 @@ export function Rehash() {
   return window['go']['main']['App']['Rehash']();
 }
 
+export function RemoveShellInit() {
+  return window['go']['main']['App']['RemoveShellInit']();
+}
+
 export function RemoveVenv(arg1) {
   return window['go']['main']['App']['RemoveVenv'](arg1);
+}
+
+export function RenameVenv(arg1, arg2) {
+  return window['go']['main']['App']['RenameVenv'](arg1, arg2);
 }
 
 export function SaveSettings(arg1) {

@@ -183,6 +183,17 @@ func (c *Client) SetLocal(ctx context.Context, dir, version string) error {
 	return nil
 }
 
+// UnsetLocal removes the .python-version from dir.
+func (c *Client) UnsetLocal(ctx context.Context, dir string) error {
+	spec := c.spec()
+	spec.Dir = dir
+	name, args := c.command([]string{"local", "--unset"})
+	if res := c.Runner.Run(ctx, spec, name, args...); !res.OK() {
+		return fmt.Errorf("pyenv local --unset failed: %s", firstLine(res.Stderr, res.Err))
+	}
+	return nil
+}
+
 func firstLine(s string, err error) string {
 	for _, line := range strings.Split(s, "\n") {
 		if t := strings.TrimSpace(line); t != "" {

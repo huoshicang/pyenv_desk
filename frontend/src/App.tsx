@@ -202,6 +202,16 @@ export function App() {
     }
   }
 
+  async function handleClearLocal(dir: string) {
+    try {
+      await api.clearLocal(dir);
+      await loadAll();
+      notify(`已清除 ${dir} 的本地版本设置`, "ok");
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
   function handleCreateVenv(req: VenvRequest, activate: boolean) {
     runJob(
       "venv",
@@ -234,6 +244,28 @@ export function App() {
       await api.deleteVenv(path);
       await loadAll();
       notify("虚拟环境已删除", "ok");
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
+  function handleCloneVenv(path: string, target: string) {
+    runJob(
+      "clone",
+      `正在复制虚拟环境到 ${target}`,
+      () => api.cloneVenv(path, target),
+      (ok, error) => {
+        notify(ok ? `已复制到 ${target}` : error || "复制虚拟环境失败", ok ? "ok" : "err");
+        loadAll();
+      }
+    );
+  }
+
+  async function handleRenameVenv(path: string, newName: string) {
+    try {
+      await api.renameVenv(path, newName);
+      await loadAll();
+      notify(`虚拟环境已重命名为 ${newName}`, "ok");
     } catch (e) {
       notify(String(e), "err");
     }
@@ -434,6 +466,7 @@ export function App() {
                 onUninstall={handleUninstall}
                 onSetGlobal={handleSetGlobal}
                 onSetLocal={handleSetLocal}
+                onClearLocal={handleClearLocal}
                 onInstallPyenv={handleInstallPyenv}
               />
             )}
@@ -447,6 +480,8 @@ export function App() {
                 onRefresh={loadAll}
                 onCreate={handleCreateVenv}
                 onDelete={handleDeleteVenv}
+                onClone={handleCloneVenv}
+                onRename={handleRenameVenv}
                 onImport={handleImportVenv}
                 onRemove={handleRemoveVenv}
                 onInstallPackages={handleInstallPackages}

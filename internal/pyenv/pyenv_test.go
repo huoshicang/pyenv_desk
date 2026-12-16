@@ -118,6 +118,20 @@ func TestSpecIncludesBuildMirror(t *testing.T) {
 	}
 }
 
+func TestUnsetLocal(t *testing.T) {
+	f := fakeRunner{out: map[string]execx.Result{
+		"local --unset": {Code: 0},
+	}}
+	c := &Client{Runner: f, Bin: "pyenv", Root: "/py"}
+	if err := c.UnsetLocal(context.Background(), "/proj"); err != nil {
+		t.Fatalf("UnsetLocal: %v", err)
+	}
+	bad := fakeRunner{out: map[string]execx.Result{}}
+	if err := (&Client{Runner: bad, Bin: "pyenv", Root: "/py"}).UnsetLocal(context.Background(), "/proj"); err == nil {
+		t.Fatalf("expected error from failed pyenv local --unset")
+	}
+}
+
 func TestUninstallRefusesGlobal(t *testing.T) {
 	f := fakeRunner{out: map[string]execx.Result{
 		"global": {Stdout: "3.12.0\n", Code: 0},

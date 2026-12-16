@@ -62,7 +62,7 @@ export function Settings({
   const [pipIndex, setPipIndex] = useState(settings.pipIndexUrl);
   const [pythonMirror, setPythonMirror] = useState(settings.pythonBuildMirror);
   const [shell, setShell] = useState<ShellInitInfo | null>(null);
-  const [applied, setApplied] = useState(false);
+  const [confirmRemoveShell, setConfirmRemoveShell] = useState(false);
   const [version, setVersion] = useState("");
   const [checking, setChecking] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
@@ -105,7 +105,7 @@ export function Settings({
       .shellInit()
       .then(setShell)
       .catch(() => undefined);
-  }, []);
+  }, [status?.pyenvRoot, status?.pyenvBin]);
 
   const asset =
     updateInfo && updateInfo.hasUpdate
@@ -161,8 +161,18 @@ export function Settings({
   async function applyShell() {
     try {
       const rc = await api.applyShellInit();
-      setApplied(true);
+      setShell(await api.shellInit());
       notify(`Shell 集成已写入 ${rc}`, "ok");
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
+  async function removeShell() {
+    try {
+      const rc = await api.removeShellInit();
+      setShell(await api.shellInit());
+      notify(`已从 ${rc} 移除 Shell 集成`, "ok");
     } catch (e) {
       notify(String(e), "err");
     }
@@ -368,10 +378,22 @@ export function Settings({
         <div className="group">
           <div className="group-head">
             <span className="group-title">Shell 集成</span>
-            <button className="btn ghost sm" onClick={applyShell} disabled={!shell}>
-              <Icon name="download" size={13} />
-              {applied ? "已应用" : "添加到 rc"}
-            </button>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                className="btn ghost sm"
+                onClick={applyShell}
+                disabled={!shell || !!shell?.applied}
+              >
+                <Icon name="download" size={13} />
+                {shell?.applied ? "已写入" : "添加到 rc"}
+              </button>
+              {shell?.applied && (
+                <button className="btn danger sm" onClick={() => setConfirmRemoveShell(true)}>
+                  <Icon name="trash" size={13} />
+                  撤销写入
+                </button>
+              )}
+            </div>
           </div>
           <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
             <div className="field">
@@ -532,6 +554,33 @@ export function Settings({
           <div className="field-hint">
             如果应用没有写入权限（例如直接从 DMG 运行），会提示改用“仅下载”。
           </div>
+        </Modal>
+      )}
+
+      {confirmRemoveShell && (
+        <Modal
+          title="撤销 Shell 集成？"
+          subtitle="会从 shell 配置文件中移除 pyenv-desk 添加的那段内容。"
+          onClose={() => setConfirmRemoveShell(false)}
+          footer={
+            <>
+              <button className="btn ghost" onClick={() => setConfirmRemoveShell(false)}>
+                取消
+              </button>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  setConfirmRemoveShell(false);
+                  removeShell();
+                }}
+              >
+                <Icon name="trash" size={14} />
+                撤销写入
+              </button>
+            </>
+          }
+        >
+          <div className="mono selectable muted">{shell?.rcPath || "—"}</div>
         </Modal>
       )}
 

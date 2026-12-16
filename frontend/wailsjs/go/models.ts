@@ -14,6 +14,24 @@ export namespace main {
 	        this.venvPython = source["venvPython"];
 	    }
 	}
+	export class ProjectVersionInfo {
+	    dir: string;
+	    file: string;
+	    version: string;
+	    exists: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProjectVersionInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dir = source["dir"];
+	        this.file = source["file"];
+	        this.version = source["version"];
+	        this.exists = source["exists"];
+	    }
+	}
 	export class ShellInitInfo {
 	    rcPath: string;
 	    snippet: string;

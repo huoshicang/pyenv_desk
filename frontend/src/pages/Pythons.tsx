@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { PillSelect } from "../components/PillSelect";
-import { api, type PythonVersion, type StatusInfo } from "../lib/api";
+import { api, type ProjectVersionInfo, type PythonVersion, type StatusInfo } from "../lib/api";
 
 interface Props {
   status: StatusInfo | null;
@@ -12,7 +12,8 @@ interface Props {
   onInstall: (version: string) => void;
   onUninstall: (version: string) => void;
   onSetGlobal: (version: string) => void;
-  onSetLocal: (dir: string, version: string) => void;
+  onSetLocal: (dir: string, version: string) => Promise<void>;
+  onClearLocal: (dir: string) => Promise<void>;
   onInstallPyenv: () => void;
 }
 
@@ -25,10 +26,15 @@ export function Pythons({
   onUninstall,
   onSetGlobal,
   onSetLocal,
+  onClearLocal,
   onInstallPyenv,
 }: Props) {
   const [installOpen, setInstallOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PythonVersion | null>(null);
+  const [projectDir, setProjectDir] = useState("");
+  const [projectInfo, setProjectInfo] = useState<ProjectVersionInfo | null>(null);
+  const [projectLoading, setProjectLoading] = useState(false);
+  const [projectErr, setProjectErr] = useState("");
 
   const found = !!status?.pyenvFound;
   const globalVersion = status?.globalVersion ?? "";
@@ -37,6 +43,29 @@ export function Pythons({
   async function chooseLocal(v: PythonVersion) {
     const dir = await api.chooseDirectory(`为项目文件夹设置 ${v.name} 的本地版本`);
     if (dir) onSetLocal(dir, v.name);
+  }
+
+  async function loadProject(dir: string) {
+    setProjectLoading(true);
+    setProjectErr("");
+    try {
+      setProjectInfo(await api.projectVersion(dir));
+    } catch (e) {
+      setProjectInfo(null);
+      setProjectErr(String(e));
+    } finally {
+      setProjectLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (projectDir) loadProject(projectDir);
+    else setProjectInfo(null);
+  }, [projectDir]);
+
+  async function chooseProject() {
+    const dir = await api.chooseDirectory("选择项目文件夹以读取 .python-version");
+    if (dir) setProjectDir(dir);
   }
 
   return (
@@ -84,6 +113,114 @@ export function Pythons({
           </div>
         </div>
       )}
+
+      <div className="group">
+        <div className="group-head">
+          <span className="group-title">项目本地版本</span>
+          <button className="btn ghost sm" onClick={chooseProject} disabled={busy || projectLoading}>
+            <Icon name="folder" size={13} />
+            {projectDir ? "更换项目文件夹" : "选择项目文件夹…"}
+          </button>
+        </div>
+        <div className="group-body">
+          {!projectDir ? (
+            <div className="empty" style={{ padding: "22px 20px" }}>
+              <div className="empty-sub">
+                选择项目文件夹，读取其 .python-version（会向上查找父目录），并可直接切换或清除。
+              </div>
+            </div>
+          ) : projectLoading ? (
+            <div className="row">
+              <span className="spinner" />
+              <div className="row-main">
+                <div className="row-desc">正在读取 .python-version…</div>
+              </div>
+            </div>
+          ) : projectErr ? (
+            <div style={{ padding: 12 }}>
+              <div className="alert">
+                <Icon name="alert" size={16} />
+                <div className="alert-body">{projectErr}</div>
+              </div>
+            </div>
+          ) : (
+            projectInfo && (
+              <>
+                <div className="row">
+                  <div className="row-icon accent">
+                    <Icon name="folder" size={15} />
+                  </div>
+                  <div className="row-main">
+                    <div className="row-name">
+                      <span className="name-text">
+                        {projectDir.split(/[\\/]/).filter(Boolean).pop() || projectDir}
+                      </span>
+                    </div>
+                    <div className="row-desc mono selectable">{projectInfo.dir}</div>
+                  </div>
+                  <button
+                    className="btn ghost icon"
+                    title="重新读取"
+                    onClick={() => loadProject(projectDir)}
+                    disabled={busy || projectLoading}
+                  >
+                    <Icon name="refresh" size={13} />
+                  </button>
+                </div>
+                <div className="row">
+                  <div className="row-icon">
+                    <Icon name="code" size={14} />
+                  </div>
+                  <div className="row-main">
+                    <div className="row-name">
+                      {projectInfo.version ? (
+                        <span className="name-text mono">{projectInfo.version}</span>
+                      ) : (
+                        <span className="name-text muted">未设置 .python-version</span>
+                      )}
+                      {projectInfo.version &&
+                        (projectInfo.exists ? (
+                          <span className="badge ok">已安装</span>
+                        ) : (
+                          <span className="badge warn">未安装</span>
+                        ))}
+                    </div>
+                    <div className="row-desc mono selectable">
+                      {projectInfo.file || "该目录及上级目录都没有 .python-version"}
+                    </div>
+                  </div>
+                  <div className="row-actions">
+                    <PillSelect
+                      value={projectInfo.version}
+                      options={globalOptions}
+                      onChange={async (v) => {
+                        await onSetLocal(projectDir, v);
+                        await loadProject(projectDir);
+                      }}
+                      placeholder="固定版本"
+                      disabled={busy || installed.length === 0}
+                      minWidth={140}
+                      title="写入 .python-version"
+                    />
+                    {projectInfo.file && (
+                      <button
+                        className="btn ghost sm"
+                        disabled={busy}
+                        onClick={async () => {
+                          await onClearLocal(projectDir);
+                          await loadProject(projectDir);
+                        }}
+                      >
+                        清除
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </>
+            )
+          )}
+        </div>
+      </div>
 
       <div className="group">
         <div className="group-head">

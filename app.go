@@ -26,7 +26,7 @@ import (
 )
 
 // Version is the application version, overridable with -ldflags "-X main.Version=...".
-var Version = "0.2.9"
+var Version = "0.2.10"
 
 // Status describes the detected environment.
 type Status struct {
@@ -51,6 +51,14 @@ type ShellInitInfo struct {
 	RCPath  string `json:"rcPath"`
 	Snippet string `json:"snippet"`
 	Applied bool   `json:"applied"`
+}
+
+// ProjectVersionInfo describes the .python-version affecting a project folder.
+type ProjectVersionInfo struct {
+	Dir     string `json:"dir"`
+	File    string `json:"file"`
+	Version string `json:"version"`
+	Exists  bool   `json:"exists"`
 }
 
 // VenvRequest asks the backend to create a virtualenv, optionally symlinking
@@ -270,6 +278,73 @@ func (a *App) Rehash() error {
 	return a.client.Rehash(a.bg())
 }
 
+// ClearLocal removes the .python-version file from dir.
+func (a *App) ClearLocal(dir string) error {
+	if err := a.requireClient(); err != nil {
+		return err
+	}
+	if dir == "" {
+		return fmt.Errorf("目录不能为空")
+	}
+	return a.client.UnsetLocal(a.bg(), dir)
+}
+
+// ProjectVersion reads the .python-version affecting dir (searching upwards).
+func (a *App) ProjectVersion(dir string) (ProjectVersionInfo, error) {
+	if dir == "" {
+		return ProjectVersionInfo{}, fmt.Errorf("目录不能为空")
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return ProjectVersionInfo{}, err
+	}
+	info := ProjectVersionInfo{Dir: abs}
+	cur := abs
+	for {
+		p := filepath.Join(cur, ".python-version")
+		if data, err := os.ReadFile(p); err == nil {
+			info.File = p
+			for _, line := range strings.Split(string(data), "\n") {
+				if t := strings.TrimSpace(line); t != "" && !strings.HasPrefix(t, "#") {
+					info.Version = t
+					break
+				}
+			}
+			break
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+	if info.Version == "" || info.Version == "system" {
+		info.Exists = info.Version == "system"
+		return info, nil
+	}
+	if strings.ContainsAny(info.Version, `/\`) {
+		p := info.Version
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(abs, p)
+		}
+		if _, err := os.Stat(platform.VenvPython(p)); err == nil {
+			info.Exists = true
+		}
+		return info, nil
+	}
+	if a.client != nil {
+		if list, err := a.client.Installed(a.bg()); err == nil {
+			for _, v := range list {
+				if v.Name == info.Version {
+					info.Exists = true
+					break
+				}
+			}
+		}
+	}
+	return info, nil
+}
+
 // Venvs lists detected virtual environments.
 func (a *App) Venvs() []venv.Venv {
 	if a.venvs == nil {
@@ -309,6 +384,51 @@ func (a *App) DeleteVenv(path string) error {
 	}
 	a.dropImported(path)
 	return nil
+}
+
+// CloneVenv copies a virtualenv to a new independent directory as a job.
+func (a *App) CloneVenv(path, target string) (string, error) {
+	if path == "" || target == "" {
+		return "", fmt.Errorf("源环境和目标路径不能为空")
+	}
+	return a.startJob("clone", func(ctx context.Context, emit func(string)) error {
+		return a.venvs.Clone(ctx, path, target, emit)
+	})
+}
+
+// RenameVenv moves a virtualenv to a new sibling name and rewrites its scripts.
+func (a *App) RenameVenv(path, newName string) (string, error) {
+	if path == "" {
+		return "", fmt.Errorf("环境路径不能为空")
+	}
+	oldAbs, _ := filepath.Abs(path)
+	newPath, err := a.venvs.Rename(path, newName)
+	if err != nil {
+		return "", err
+	}
+	if a.renameImported(oldAbs, newPath) {
+		if err := settings.Save(a.settings); err != nil {
+			return newPath, err
+		}
+	}
+	return newPath, nil
+}
+
+func (a *App) renameImported(oldPath, newPath string) bool {
+	changed := false
+	for i, p := range a.settings.ImportedVenvs {
+		abs, _ := filepath.Abs(p)
+		if p == oldPath || abs == oldPath {
+			if p != newPath {
+				a.settings.ImportedVenvs[i] = newPath
+				changed = true
+			}
+		}
+	}
+	if changed {
+		a.venvs.Imported = a.settings.ImportedVenvs
+	}
+	return changed
 }
 
 // ImportVenv adds an existing virtualenv folder to the managed list.
@@ -446,7 +566,7 @@ func (a *App) ShellInit() ShellInitInfo {
 		bin = a.client.Bin
 	}
 	rc, snippet := shell.InitSnippet(root, bin)
-	return ShellInitInfo{RCPath: rc, Snippet: snippet}
+	return ShellInitInfo{RCPath: rc, Snippet: snippet, Applied: shell.HasSnippet(rc)}
 }
 
 // ApplyShellInit appends the snippet to the rc file.
@@ -459,6 +579,21 @@ func (a *App) ApplyShellInit() (string, error) {
 	}
 	rc, snippet := shell.InitSnippet(root, bin)
 	if err := shell.AppendIfMissing(rc, snippet); err != nil {
+		return rc, err
+	}
+	return rc, nil
+}
+
+// RemoveShellInit removes the snippet from the rc file.
+func (a *App) RemoveShellInit() (string, error) {
+	root := a.settings.PyenvRoot
+	bin := platform.PyenvBin(root)
+	if a.client != nil {
+		root = a.client.Root
+		bin = a.client.Bin
+	}
+	rc, snippet := shell.InitSnippet(root, bin)
+	if err := shell.RemoveSnippet(rc, snippet); err != nil {
 		return rc, err
 	}
 	return rc, nil

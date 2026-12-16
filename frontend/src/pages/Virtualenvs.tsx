@@ -20,6 +20,8 @@ interface Props {
   onRefresh: () => void;
   onCreate: (req: VenvRequest, activate: boolean) => void;
   onDelete: (path: string) => void;
+  onClone: (path: string, target: string) => void;
+  onRename: (path: string, newName: string) => void;
   onImport: () => void;
   onRemove: (path: string) => void;
   onInstallPackages: (path: string, specs: string[]) => void;
@@ -33,6 +35,22 @@ function joinPath(dir: string, name: string) {
   return dir.replace(/[\\/]+$/, "") + sep + name;
 }
 
+function parentDir(p: string) {
+  const sep = p.includes("\\") && !p.includes("/") ? "\\" : "/";
+  const trimmed = p.replace(/[\\/]+$/, "");
+  const idx = trimmed.lastIndexOf(sep);
+  if (idx < 0) return trimmed;
+  if (idx === 0) return sep;
+  return trimmed.slice(0, idx);
+}
+
+function baseName(p: string) {
+  const sep = p.includes("\\") && !p.includes("/") ? "\\" : "/";
+  const trimmed = p.replace(/[\\/]+$/, "");
+  const idx = trimmed.lastIndexOf(sep);
+  return idx < 0 ? trimmed : trimmed.slice(idx + 1);
+}
+
 export function Virtualenvs({
   venvs,
   installed,
@@ -42,6 +60,8 @@ export function Virtualenvs({
   onRefresh,
   onCreate,
   onDelete,
+  onClone,
+  onRename,
   onImport,
   onRemove,
   onInstallPackages,
@@ -53,6 +73,8 @@ export function Virtualenvs({
   const [activating, setActivating] = useState<VenvInfo | null>(null);
   const [deleting, setDeleting] = useState<VenvInfo | null>(null);
   const [managing, setManaging] = useState<VenvInfo | null>(null);
+  const [cloning, setCloning] = useState<VenvInfo | null>(null);
+  const [renaming, setRenaming] = useState<VenvInfo | null>(null);
 
   const unhealthy = venvs.filter((v) => v.pythonMissing || v.baseMissing || v.brokenLinks > 0);
 
@@ -158,6 +180,23 @@ export function Virtualenvs({
                     <Icon name="play" size={12} />
                     激活
                   </button>
+                  <button
+                    className="btn ghost sm"
+                    onClick={() => setCloning(v)}
+                    disabled={busy}
+                    title="复制为独立的新环境"
+                  >
+                    <Icon name="copy" size={12} />
+                    克隆
+                  </button>
+                  <button
+                    className="btn ghost sm"
+                    onClick={() => setRenaming(v)}
+                    disabled={busy}
+                    title="重命名并更新脚本中的路径"
+                  >
+                    重命名
+                  </button>
                   {v.imported ? (
                     <button
                       className="btn ghost sm"
@@ -210,6 +249,30 @@ export function Virtualenvs({
           onUninstall={onUninstallPackage}
           onInstallRequirements={onInstallRequirements}
           onExport={onExportRequirements}
+        />
+      )}
+
+      {cloning && (
+        <CloneModal
+          venv={cloning}
+          busy={busy}
+          onClose={() => setCloning(null)}
+          onClone={(path, target) => {
+            setCloning(null);
+            onClone(path, target);
+          }}
+        />
+      )}
+
+      {renaming && (
+        <RenameModal
+          venv={renaming}
+          busy={busy}
+          onClose={() => setRenaming(null)}
+          onRename={(path, newName) => {
+            setRenaming(null);
+            onRename(path, newName);
+          }}
         />
       )}
 
@@ -492,6 +555,156 @@ function NewVenvModal({
           </div>
         </>
       )}
+    </Modal>
+  );
+}
+
+function CloneModal({
+  venv,
+  busy,
+  onClose,
+  onClone,
+}: {
+  venv: VenvInfo;
+  busy: boolean;
+  onClose: () => void;
+  onClone: (path: string, target: string) => void;
+}) {
+  const [name, setName] = useState(`${baseName(venv.path)}-copy`);
+  const [parent, setParent] = useState(parentDir(venv.path));
+  const trimmed = name.trim();
+  const nameOk = trimmed !== "" && !/[\\/]/.test(trimmed);
+  const target = nameOk && parent ? joinPath(parent, trimmed) : "";
+  const valid = nameOk && !!parent && target !== venv.path;
+
+  async function pickDir() {
+    const dir = await api.chooseDirectory("选择复制环境的位置");
+    if (dir) setParent(dir);
+  }
+
+  function submit() {
+    if (valid) onClone(venv.path, target);
+  }
+
+  return (
+    <Modal
+      title={`克隆 ${venv.name}`}
+      subtitle="复制为独立的新环境，包含当前环境中的全部包。"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose}>
+            取消
+          </button>
+          <button className="btn primary" disabled={busy || !valid} onClick={submit}>
+            <Icon name="copy" size={13} />
+            克隆
+          </button>
+        </>
+      }
+    >
+      <div className="grid-2">
+        <div className="field">
+          <label className="field-label">新环境名称</label>
+          <input
+            className="input"
+            value={name}
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") submit();
+            }}
+          />
+          {!nameOk && (
+            <span className="field-hint" style={{ color: "var(--red)" }}>
+              请使用普通文件夹名。
+            </span>
+          )}
+        </div>
+        <div className="field">
+          <label className="field-label">父目录</label>
+          <div className="inline-field">
+            <input className="input mono" value={parent} onChange={(e) => setParent(e.target.value)} />
+            <button className="btn ghost icon" type="button" onClick={pickDir} title="选择文件夹">
+              <Icon name="folder" size={14} />
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className="field">
+        <label className="field-label">目标路径</label>
+        <div className="mono selectable muted">{target || "…"}</div>
+        <span className="field-hint">
+          会用源环境的解释器创建新环境，并把当前环境的包复制过去，不依赖源环境。
+        </span>
+      </div>
+    </Modal>
+  );
+}
+
+function RenameModal({
+  venv,
+  busy,
+  onClose,
+  onRename,
+}: {
+  venv: VenvInfo;
+  busy: boolean;
+  onClose: () => void;
+  onRename: (path: string, newName: string) => void;
+}) {
+  const [name, setName] = useState(baseName(venv.path));
+  const parent = parentDir(venv.path);
+  const trimmed = name.trim();
+  const nameOk = trimmed !== "" && trimmed !== "." && trimmed !== ".." && !/[\\/]/.test(trimmed);
+  const dest = nameOk ? joinPath(parent, trimmed) : "";
+  const valid = nameOk && dest !== venv.path;
+
+  function submit() {
+    if (valid) onRename(venv.path, trimmed);
+  }
+
+  return (
+    <Modal
+      title={`重命名 ${venv.name}`}
+      subtitle="在同一目录下移动环境，并更新脚本中的路径。"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose}>
+            取消
+          </button>
+          <button className="btn primary" disabled={busy || !valid} onClick={submit}>
+            重命名
+          </button>
+        </>
+      }
+    >
+      <div className="field">
+        <label className="field-label">新名称</label>
+        <input
+          className="input"
+          value={name}
+          autoFocus
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") submit();
+          }}
+        />
+        {!nameOk && (
+          <span className="field-hint" style={{ color: "var(--red)" }}>
+            请使用普通文件夹名。
+          </span>
+        )}
+      </div>
+      <div className="field">
+        <label className="field-label">路径变化</label>
+        <div className="mono selectable muted">{venv.path}</div>
+        <div className="mono selectable muted">→ {dest || "…"}</div>
+        <span className="field-hint">
+          会更新 activate 等脚本里的旧路径；正在使用该环境的终端需要重新激活。
+        </span>
+      </div>
     </Modal>
   );
 }

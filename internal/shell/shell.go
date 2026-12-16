@@ -73,12 +73,24 @@ func InitSnippet(pyenvRoot, pyenvBin string) (rcPath, snippet string) {
 	return rcPath, snippet
 }
 
-const marker = "# --- pyenv-desk ---"
+const (
+	beginMarker = "# --- pyenv-desk ---"
+	endMarker   = "# --- /pyenv-desk ---"
+)
+
+// HasSnippet reports whether the shell integration block is present.
+func HasSnippet(rcPath string) bool {
+	data, err := os.ReadFile(rcPath)
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(data), beginMarker)
+}
 
 // AppendIfMissing appends the snippet to rcPath once, idempotently.
 func AppendIfMissing(rcPath, snippet string) error {
 	existing, _ := os.ReadFile(rcPath)
-	if strings.Contains(string(existing), marker) {
+	if strings.Contains(string(existing), beginMarker) {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(rcPath), 0o755); err != nil {
@@ -89,8 +101,62 @@ func AppendIfMissing(rcPath, snippet string) error {
 		return err
 	}
 	defer f.Close()
-	_, err = fmt.Fprintf(f, "\n%s\n%s", marker, snippet)
+	if snippet != "" && !strings.HasSuffix(snippet, "\n") {
+		snippet += "\n"
+	}
+	_, err = fmt.Fprintf(f, "\n%s\n%s%s\n", beginMarker, snippet, endMarker)
 	return err
+}
+
+// RemoveSnippet removes the block added by AppendIfMissing (including blocks
+// written by older versions that had no end marker).
+func RemoveSnippet(rcPath, snippet string) error {
+	data, err := os.ReadFile(rcPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	text := string(data)
+	idx := strings.Index(text, beginMarker)
+	if idx < 0 {
+		return nil
+	}
+	removeEnd := len(text)
+	rest := text[idx:]
+	if endIdx := strings.Index(rest, endMarker); endIdx >= 0 {
+		removeEnd = idx + endIdx + len(endMarker)
+		if removeEnd < len(text) && text[removeEnd] == '\r' {
+			removeEnd++
+		}
+		if removeEnd < len(text) && text[removeEnd] == '\n' {
+			removeEnd++
+		}
+	} else {
+		afterStart := idx + len(beginMarker)
+		if nl := strings.IndexByte(text[afterStart:], '\n'); nl >= 0 {
+			afterStart += nl + 1
+		} else {
+			afterStart = len(text)
+		}
+		sn := snippet
+		if sn != "" && !strings.HasSuffix(sn, "\n") {
+			sn += "\n"
+		}
+		if sn != "" && strings.HasPrefix(text[afterStart:], sn) {
+			removeEnd = afterStart + len(sn)
+		} else {
+			removeEnd = afterStart
+		}
+	}
+	updated := text[:idx] + text[removeEnd:]
+	info, statErr := os.Stat(rcPath)
+	mode := os.FileMode(0o644)
+	if statErr == nil {
+		mode = info.Mode().Perm()
+	}
+	return os.WriteFile(rcPath, []byte(updated), mode)
 }
 
 func appleQuote(s string) string {

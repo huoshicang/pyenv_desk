@@ -24,6 +24,10 @@ export function ChooseFile(arg1:string):Promise<string>;
 
 export function ChooseSaveFile(arg1:string,arg2:string):Promise<string>;
 
+export function ClearLocal(arg1:string):Promise<void>;
+
+export function CloneVenv(arg1:string,arg2:string):Promise<string>;
+
 export function CopyText(arg1:string):Promise<void>;
 
 export function CreateVenv(arg1:main.VenvRequest):Promise<string>;
@@ -60,13 +64,19 @@ export function OpenTerminal(arg1:string):Promise<void>;
 
 export function OpenURL(arg1:string):Promise<void>;
 
+export function ProjectVersion(arg1:string):Promise<main.ProjectVersionInfo>;
+
 export function PyenvInstallMethod():Promise<pyenv.InstallMethod>;
 
 export function PyenvManageInfo():Promise<pyenv.ManageInfo>;
 
 export function Rehash():Promise<void>;
 
+export function RemoveShellInit():Promise<string>;
+
 export function RemoveVenv(arg1:string):Promise<void>;
+
+export function RenameVenv(arg1:string,arg2:string):Promise<string>;
 
 export function SaveSettings(arg1:settings.Settings):Promise<void>;
 
