@@ -170,12 +170,32 @@ func (m *Manager) List() []Venv {
 	return out
 }
 
-// Delete removes a virtualenv directory.
+// Delete removes a virtualenv directory. It refuses anything that is not a real
+// environment and never touches a pyenv interpreter directory.
 func (m *Manager) Delete(path string) error {
-	if _, err := os.Stat(path); err != nil {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(abs)
+	if err != nil || !info.IsDir() {
 		return fmt.Errorf("virtualenv not found: %s", path)
 	}
-	return os.RemoveAll(path)
+	if m.isPyenvInterpreter(abs) {
+		return fmt.Errorf("这是 pyenv 解释器目录，已拒绝删除：%s", abs)
+	}
+	if !IsEnvDir(abs) {
+		return fmt.Errorf("不是虚拟环境目录，已拒绝删除：%s", abs)
+	}
+	return os.RemoveAll(abs)
+}
+
+func (m *Manager) isPyenvInterpreter(path string) bool {
+	if m.PyenvRoot == "" {
+		return false
+	}
+	versions := filepath.Join(m.PyenvRoot, "versions")
+	return filepath.Clean(filepath.Dir(path)) == filepath.Clean(versions)
 }
 
 // ActivateCommand returns the shell command that activates the venv.
@@ -195,7 +215,7 @@ func (m *Manager) ActivateCommand(path string) string {
 	return platform.ActivateCommand(path)
 }
 
-// IsEnvDir reports whether path is a virtualenv root (venv or conda).
+// IsEnvDir reports whether path is a virtualenv or conda environment root.
 func IsEnvDir(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
@@ -204,14 +224,10 @@ func IsEnvDir(path string) bool {
 	if fileExists(filepath.Join(path, "pyvenv.cfg")) {
 		return true
 	}
-	if !fileExists(platform.VenvPython(path)) {
-		return false
-	}
 	if info, err := os.Stat(filepath.Join(path, "conda-meta")); err == nil && info.IsDir() {
 		return true
 	}
-	_, err = findSitePackages(path)
-	return err == nil
+	return false
 }
 
 // ResolveEnvDir finds the actual environment root when the user picks a project

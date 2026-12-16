@@ -131,6 +131,12 @@ func (m *Manager) Rename(src, newName string) (string, error) {
 	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
 		return "", fmt.Errorf("虚拟环境不存在：%s", src)
 	}
+	if m.isPyenvInterpreter(abs) {
+		return "", fmt.Errorf("这是 pyenv 解释器目录，不支持重命名：%s", abs)
+	}
+	if !IsEnvDir(abs) {
+		return "", fmt.Errorf("不是虚拟环境目录，已拒绝重命名：%s", abs)
+	}
 	dst := filepath.Join(filepath.Dir(abs), newName)
 	if dst == abs {
 		return abs, nil

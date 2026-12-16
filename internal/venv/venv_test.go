@@ -143,6 +143,61 @@ func TestResolveEnvDir(t *testing.T) {
 	}
 }
 
+func TestIsEnvDirRequiresMarker(t *testing.T) {
+	dir := t.TempDir()
+	py := platform.VenvPython(dir)
+	if err := os.MkdirAll(filepath.Dir(py), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(py, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "lib", "python3.12", "site-packages"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if IsEnvDir(dir) {
+		t.Fatalf("a pyenv interpreter-like directory must not be treated as a venv")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pyvenv.cfg"), []byte("version = 3.12.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !IsEnvDir(dir) {
+		t.Fatalf("directory with pyvenv.cfg should be an env")
+	}
+}
+
+func TestDeleteGuards(t *testing.T) {
+	m := &Manager{PyenvRoot: filepath.Join(t.TempDir(), "pyenv")}
+
+	interp := filepath.Join(m.PyenvRoot, "versions", "3.12.0")
+	py := platform.VenvPython(interp)
+	if err := os.MkdirAll(filepath.Dir(py), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(py, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Delete(interp); err == nil {
+		t.Fatalf("must refuse to delete a pyenv interpreter directory")
+	}
+	if _, err := os.Stat(interp); err != nil {
+		t.Fatalf("interpreter directory was deleted: %v", err)
+	}
+
+	env := makeEnv(t)
+	if err := m.Delete(env); err != nil {
+		t.Fatalf("Delete real env: %v", err)
+	}
+	if _, err := os.Stat(env); !os.IsNotExist(err) {
+		t.Fatalf("env should be deleted")
+	}
+
+	plain := t.TempDir()
+	if err := m.Delete(plain); err == nil {
+		t.Fatalf("must refuse to delete a directory that is not an env")
+	}
+}
+
 func TestVenvHealthFlags(t *testing.T) {
 	root := t.TempDir()
 	env := filepath.Join(root, "broken-env")

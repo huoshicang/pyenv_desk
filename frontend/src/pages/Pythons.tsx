@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { PillSelect } from "../components/PillSelect";
-import { api, type ProjectVersionInfo, type PythonVersion, type StatusInfo } from "../lib/api";
+import { api, type PythonVersion, type StatusInfo } from "../lib/api";
 
 interface Props {
   status: StatusInfo | null;
@@ -13,7 +13,6 @@ interface Props {
   onUninstall: (version: string) => void;
   onSetGlobal: (version: string) => void;
   onSetLocal: (dir: string, version: string) => Promise<void>;
-  onClearLocal: (dir: string) => Promise<void>;
   onInstallPyenv: () => void;
 }
 
@@ -26,46 +25,23 @@ export function Pythons({
   onUninstall,
   onSetGlobal,
   onSetLocal,
-  onClearLocal,
   onInstallPyenv,
 }: Props) {
   const [installOpen, setInstallOpen] = useState(false);
+  const [installQuery, setInstallQuery] = useState("");
   const [pendingDelete, setPendingDelete] = useState<PythonVersion | null>(null);
-  const [projectDir, setProjectDir] = useState("");
-  const [projectInfo, setProjectInfo] = useState<ProjectVersionInfo | null>(null);
-  const [projectLoading, setProjectLoading] = useState(false);
-  const [projectErr, setProjectErr] = useState("");
 
   const found = !!status?.pyenvFound;
   const globalVersion = status?.globalVersion ?? "";
   const globalOptions = installed.map((v) => ({ value: v.name, label: v.name }));
+  const globalBroken =
+    !!globalVersion &&
+    globalVersion !== "system" &&
+    !installed.some((v) => v.name === globalVersion);
 
   async function chooseLocal(v: PythonVersion) {
     const dir = await api.chooseDirectory(`为项目文件夹设置 ${v.name} 的本地版本`);
     if (dir) onSetLocal(dir, v.name);
-  }
-
-  async function loadProject(dir: string) {
-    setProjectLoading(true);
-    setProjectErr("");
-    try {
-      setProjectInfo(await api.projectVersion(dir));
-    } catch (e) {
-      setProjectInfo(null);
-      setProjectErr(String(e));
-    } finally {
-      setProjectLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    if (projectDir) loadProject(projectDir);
-    else setProjectInfo(null);
-  }, [projectDir]);
-
-  async function chooseProject() {
-    const dir = await api.chooseDirectory("选择项目文件夹以读取 .python-version");
-    if (dir) setProjectDir(dir);
   }
 
   return (
@@ -83,7 +59,10 @@ export function Pythons({
           </button>
           <button
             className="btn primary"
-            onClick={() => setInstallOpen(true)}
+            onClick={() => {
+              setInstallQuery("");
+              setInstallOpen(true);
+            }}
             disabled={!found || busy}
           >
             <Icon name="plus" size={14} />
@@ -114,113 +93,27 @@ export function Pythons({
         </div>
       )}
 
-      <div className="group">
-        <div className="group-head">
-          <span className="group-title">项目本地版本</span>
-          <button className="btn ghost sm" onClick={chooseProject} disabled={busy || projectLoading}>
-            <Icon name="folder" size={13} />
-            {projectDir ? "更换项目文件夹" : "选择项目文件夹…"}
-          </button>
+      {globalBroken && (
+        <div className="alert" style={{ marginBottom: 16 }}>
+          <Icon name="alert" size={16} />
+          <div className="alert-body">
+            <strong>全局版本 {globalVersion} 已不存在。</strong> pyenv 会持续报错，shim 也无法正常工作。
+            请重新安装该版本，或在下方的「已安装」中切换全局版本。
+            <button
+              className="btn primary sm"
+              style={{ marginTop: 10 }}
+              onClick={() => {
+                setInstallQuery(globalVersion);
+                setInstallOpen(true);
+              }}
+              disabled={busy || !found}
+            >
+              <Icon name="download" size={13} />
+              重新安装 {globalVersion}
+            </button>
+          </div>
         </div>
-        <div className="group-body">
-          {!projectDir ? (
-            <div className="empty" style={{ padding: "22px 20px" }}>
-              <div className="empty-sub">
-                选择项目文件夹，读取其 .python-version（会向上查找父目录），并可直接切换或清除。
-              </div>
-            </div>
-          ) : projectLoading ? (
-            <div className="row">
-              <span className="spinner" />
-              <div className="row-main">
-                <div className="row-desc">正在读取 .python-version…</div>
-              </div>
-            </div>
-          ) : projectErr ? (
-            <div style={{ padding: 12 }}>
-              <div className="alert">
-                <Icon name="alert" size={16} />
-                <div className="alert-body">{projectErr}</div>
-              </div>
-            </div>
-          ) : (
-            projectInfo && (
-              <>
-                <div className="row">
-                  <div className="row-icon accent">
-                    <Icon name="folder" size={15} />
-                  </div>
-                  <div className="row-main">
-                    <div className="row-name">
-                      <span className="name-text">
-                        {projectDir.split(/[\\/]/).filter(Boolean).pop() || projectDir}
-                      </span>
-                    </div>
-                    <div className="row-desc mono selectable">{projectInfo.dir}</div>
-                  </div>
-                  <button
-                    className="btn ghost icon"
-                    title="重新读取"
-                    onClick={() => loadProject(projectDir)}
-                    disabled={busy || projectLoading}
-                  >
-                    <Icon name="refresh" size={13} />
-                  </button>
-                </div>
-                <div className="row">
-                  <div className="row-icon">
-                    <Icon name="code" size={14} />
-                  </div>
-                  <div className="row-main">
-                    <div className="row-name">
-                      {projectInfo.version ? (
-                        <span className="name-text mono">{projectInfo.version}</span>
-                      ) : (
-                        <span className="name-text muted">未设置 .python-version</span>
-                      )}
-                      {projectInfo.version &&
-                        (projectInfo.exists ? (
-                          <span className="badge ok">已安装</span>
-                        ) : (
-                          <span className="badge warn">未安装</span>
-                        ))}
-                    </div>
-                    <div className="row-desc mono selectable">
-                      {projectInfo.file || "该目录及上级目录都没有 .python-version"}
-                    </div>
-                  </div>
-                  <div className="row-actions">
-                    <PillSelect
-                      value={projectInfo.version}
-                      options={globalOptions}
-                      onChange={async (v) => {
-                        await onSetLocal(projectDir, v);
-                        await loadProject(projectDir);
-                      }}
-                      placeholder="固定版本"
-                      disabled={busy || installed.length === 0}
-                      minWidth={140}
-                      title="写入 .python-version"
-                    />
-                    {projectInfo.file && (
-                      <button
-                        className="btn ghost sm"
-                        disabled={busy}
-                        onClick={async () => {
-                          await onClearLocal(projectDir);
-                          await loadProject(projectDir);
-                        }}
-                      >
-                        清除
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </>
-            )
-          )}
-        </div>
-      </div>
+      )}
 
       <div className="group">
         <div className="group-head">
@@ -250,7 +143,10 @@ export function Pythons({
               </div>
               <button
                 className="btn primary sm"
-                onClick={() => setInstallOpen(true)}
+                onClick={() => {
+                  setInstallQuery("");
+                  setInstallOpen(true);
+                }}
                 disabled={!found}
                 style={{ marginTop: 6 }}
               >
@@ -304,6 +200,7 @@ export function Pythons({
 
       {installOpen && (
         <InstallModal
+          initialQuery={installQuery}
           onClose={() => setInstallOpen(false)}
           onInstall={(v) => {
             setInstallOpen(false);
@@ -343,16 +240,18 @@ export function Pythons({
 }
 
 function InstallModal({
+  initialQuery = "",
   onClose,
   onInstall,
 }: {
+  initialQuery?: string;
   onClose: () => void;
   onInstall: (version: string) => void;
 }) {
   const [versions, setVersions] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
 
   useEffect(() => {
     let alive = true;

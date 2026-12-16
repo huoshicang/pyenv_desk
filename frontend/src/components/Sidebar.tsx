@@ -1,7 +1,7 @@
 import { Icon } from "./Icon";
 import type { StatusInfo } from "../lib/api";
 
-export type Page = "pythons" | "venvs" | "settings";
+export type Page = "pythons" | "projects" | "venvs" | "settings";
 
 interface Props {
   page: Page;
@@ -34,6 +34,13 @@ export function Sidebar({ page, onNavigate, status, versions, venvs }: Props) {
           <Icon name="code" size={16} />
           <span>Python 版本</span>
           <span className="nav-count">{versions}</span>
+        </button>
+        <button
+          className={"nav-item" + (page === "projects" ? " active" : "")}
+          onClick={() => onNavigate("projects")}
+        >
+          <Icon name="folder" size={16} />
+          <span>项目本地版本</span>
         </button>
         <button
           className={"nav-item" + (page === "venvs" ? " active" : "")}

@@ -74,6 +74,10 @@ export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
 }
 
+export function GuardNotice() {
+  return window['go']['main']['App']['GuardNotice']();
+}
+
 export function ImportVenv(arg1) {
   return window['go']['main']['App']['ImportVenv'](arg1);
 }

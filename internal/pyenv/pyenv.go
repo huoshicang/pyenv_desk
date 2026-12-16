@@ -94,7 +94,7 @@ func (c *Client) Global(ctx context.Context) string {
 // Installed lists installed versions.
 func (c *Client) Installed(ctx context.Context) ([]Version, error) {
 	res := c.run(ctx, "versions", "--bare")
-	if !res.OK() {
+	if !res.OK() && strings.TrimSpace(res.Stdout) == "" {
 		return nil, fmt.Errorf("pyenv versions failed: %s", firstLine(res.Stderr, res.Err))
 	}
 	global := c.Global(ctx)
@@ -145,10 +145,12 @@ func (c *Client) Install(ctx context.Context, version string, onLine func(string
 	return nil
 }
 
-// Uninstall removes an installed version unless it is global.
+// Uninstall removes an installed version unless it is part of the global version.
 func (c *Client) Uninstall(ctx context.Context, version string) error {
-	if c.Global(ctx) == version {
-		return fmt.Errorf("%s is the global version; switch global first", version)
+	for _, g := range strings.Fields(c.Global(ctx)) {
+		if g == version {
+			return fmt.Errorf("%s is the global version; switch global first", version)
+		}
 	}
 	if res := c.run(ctx, "uninstall", "-f", version); !res.OK() {
 		return fmt.Errorf("pyenv uninstall %s failed: %s", version, firstLine(res.Stderr, res.Err))

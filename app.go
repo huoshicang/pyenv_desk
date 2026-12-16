@@ -21,12 +21,13 @@ import (
 	"pyenv-desk/internal/shell"
 	"pyenv-desk/internal/update"
 	"pyenv-desk/internal/venv"
+	"pyenv-desk/internal/versionsguard"
 
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Version is the application version, overridable with -ldflags "-X main.Version=...".
-var Version = "0.2.10"
+var Version = "0.2.11"
 
 // Status describes the detected environment.
 type Status struct {
@@ -91,6 +92,9 @@ type App struct {
 	jobSeq   int64
 	jobMu    sync.Mutex
 	jobs     map[string]context.CancelFunc
+
+	noticeMu    sync.Mutex
+	guardNotice string
 }
 
 // NewApp builds the application and detects pyenv.
@@ -129,6 +133,48 @@ func (a *App) configure() {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	notice, err := versionsguard.RecoverPending(a.backupRoot(), versionsguard.OSTreeCopy, nil)
+	if err == nil && notice == "" {
+		notice, err = versionsguard.RecoverLatest(a.pyenvRoot(), a.backupRoot(), versionsguard.OSTreeCopy, nil)
+	}
+	if err == nil && notice != "" {
+		a.noticeMu.Lock()
+		a.guardNotice = notice
+		a.noticeMu.Unlock()
+	}
+	go func() {
+		_, _ = versionsguard.EnsureRecent(a.pyenvRoot(), a.backupRoot(), 24*time.Hour, versionsguard.OSTreeCopy, nil)
+	}()
+}
+
+// GuardNotice returns and clears the pending update-recovery notice.
+func (a *App) GuardNotice() string {
+	a.noticeMu.Lock()
+	defer a.noticeMu.Unlock()
+	n := a.guardNotice
+	a.guardNotice = ""
+	return n
+}
+
+func (a *App) pyenvRoot() string {
+	if a.client != nil {
+		return a.client.Root
+	}
+	return a.settings.PyenvRoot
+}
+
+func (a *App) backupRoot() string {
+	if dir, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(dir, "PythonVersionBackup")
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".python-version-backup")
+}
+
+func (a *App) snapshotVersions(emit func(string)) {
+	if _, err := versionsguard.Prepare(a.pyenvRoot(), a.backupRoot(), versionsguard.OSTreeCopy, emit); err != nil && emit != nil {
+		emit("备份已安装版本失败：" + err.Error())
+	}
 }
 
 func (a *App) bg() context.Context {
@@ -237,7 +283,11 @@ func (a *App) InstallPython(version string) (string, error) {
 		return "", fmt.Errorf("version is required")
 	}
 	return a.startJob("install", func(ctx context.Context, emit func(string)) error {
-		return a.client.Install(ctx, version, emit)
+		if err := a.client.Install(ctx, version, emit); err != nil {
+			return err
+		}
+		a.snapshotVersions(emit)
+		return nil
 	})
 }
 
@@ -247,7 +297,11 @@ func (a *App) UninstallPython(version string) (string, error) {
 		return "", err
 	}
 	return a.startJob("uninstall", func(ctx context.Context, emit func(string)) error {
-		return a.client.Uninstall(ctx, version)
+		if err := a.client.Uninstall(ctx, version); err != nil {
+			return err
+		}
+		a.snapshotVersions(emit)
+		return nil
 	})
 }
 
@@ -665,11 +719,32 @@ func (a *App) PyenvManageInfo() pyenv.ManageInfo {
 	return pyenv.DetectManageInfo()
 }
 
-// UpdatePyenv updates pyenv as a background job.
+// UpdatePyenv updates pyenv as a background job, backing up installed Python
+// versions first and restoring any that go missing.
 func (a *App) UpdatePyenv() (string, error) {
 	return a.startJob("pyenv-update", func(ctx context.Context, emit func(string)) error {
-		if err := pyenv.Update(ctx, a.runner, emit); err != nil {
-			return err
+		snap, err := versionsguard.Prepare(a.pyenvRoot(), a.backupRoot(), versionsguard.OSTreeCopy, emit)
+		if err != nil {
+			return fmt.Errorf("更新前备份已安装版本失败，已取消更新：%w", err)
+		}
+		updateErr := pyenv.Update(ctx, a.runner, emit)
+		if snap != nil {
+			missing := snap.Missing()
+			if len(missing) > 0 {
+				emit("更新后发现缺失的版本：" + strings.Join(missing, "、"))
+			}
+			if err := snap.RestoreMissing(emit); err != nil {
+				if updateErr != nil {
+					return fmt.Errorf("%v；恢复失败：%w", updateErr, err)
+				}
+				return fmt.Errorf("更新后恢复 Python 版本失败：%w", err)
+			}
+			if updateErr == nil && len(missing) == 0 {
+				emit("已安装的 Python 版本完好，无需恢复")
+			}
+		}
+		if updateErr != nil {
+			return updateErr
 		}
 		a.configure()
 		return nil
@@ -749,7 +824,19 @@ func (a *App) InstallUpdate(rawURL string) (string, error) {
 		if !dirWritable(filepath.Dir(appBundle)) {
 			return fail(fmt.Errorf("没有写入 %s 的权限，请使用“仅下载”或手动安装", filepath.Dir(appBundle)))
 		}
+		snap, err := versionsguard.Prepare(a.pyenvRoot(), a.backupRoot(), versionsguard.OSTreeCopy, emit)
+		if err != nil {
+			return fail(fmt.Errorf("更新前备份已安装版本失败，已取消更新：%w", err))
+		}
+		if snap != nil {
+			if err := snap.MarkPending(a.backupRoot()); err != nil {
+				return fail(fmt.Errorf("写入更新恢复标记失败：%w", err))
+			}
+		}
 		if err := selfupdate.LaunchReplacer(appBundle, newApp, os.Getpid()); err != nil {
+			if snap != nil {
+				_ = snap.ClearPending(a.backupRoot())
+			}
 			return fail(fmt.Errorf("启动更新失败: %w", err))
 		}
 		emit("即将重启并完成更新…")

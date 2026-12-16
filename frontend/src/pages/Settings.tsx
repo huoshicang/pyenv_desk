@@ -192,6 +192,18 @@ export function Settings({
       </div>
 
       <div className="stack">
+        <div className="alert">
+          <Icon name="alert" size={16} />
+          <div className="alert-body">
+            <strong>务必取消勾选 ~/.pyenv。</strong>
+            <div style={{ marginTop: 4 }}>
+              使用 App Cleaner 等工具更新或卸载本应用时，如果勾选了{" "}
+              <span className="mono">~/.pyenv</span>，会连同已安装的 Python 版本一起删除。
+              建议直接使用应用内的一键更新；清理工具里请手动取消勾选该目录。
+            </div>
+          </div>
+        </div>
+
         {!status?.pyenvFound && (
           <div className="alert">
             <Icon name="alert" size={16} />

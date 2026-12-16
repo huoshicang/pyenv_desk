@@ -42,6 +42,8 @@ export function ExportRequirements(arg1:string,arg2:string):Promise<string>;
 
 export function GetSettings():Promise<settings.Settings>;
 
+export function GuardNotice():Promise<string>;
+
 export function ImportVenv(arg1:string):Promise<void>;
 
 export function InstallPackages(arg1:string,arg2:Array<string>):Promise<string>;

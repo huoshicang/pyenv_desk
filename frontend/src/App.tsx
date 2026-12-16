@@ -16,11 +16,13 @@ import {
   type VenvRequest,
 } from "./lib/api";
 import { Pythons } from "./pages/Pythons";
+import { Projects } from "./pages/Projects";
 import { Virtualenvs } from "./pages/Virtualenvs";
 import { Settings } from "./pages/Settings";
 
 const PAGE_LABEL: Record<Page, string> = {
   pythons: "Python 版本",
+  projects: "项目本地版本",
   venvs: "虚拟环境",
   settings: "设置",
 };
@@ -55,6 +57,7 @@ export function App() {
   const [job, setJob] = useState<JobState | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [packagesRev, setPackagesRev] = useState(0);
+  const [projectDir, setProjectDir] = useState("");
 
   const timer = useRef<number | undefined>(undefined);
   const onDoneRef = useRef<((ok: boolean, error?: string) => void) | null>(null);
@@ -101,6 +104,15 @@ export function App() {
       .then(setFullscreen)
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    api
+      .guardNotice()
+      .then((notice) => {
+        if (notice) notify(notice, "ok");
+      })
+      .catch(() => undefined);
+  }, [notify]);
 
   useEffect(() => {
     const offLog = EventsOn("job:log", (data: JobLog) => {
@@ -466,8 +478,18 @@ export function App() {
                 onUninstall={handleUninstall}
                 onSetGlobal={handleSetGlobal}
                 onSetLocal={handleSetLocal}
-                onClearLocal={handleClearLocal}
                 onInstallPyenv={handleInstallPyenv}
+              />
+            )}
+            {page === "projects" && (
+              <Projects
+                installed={installed}
+                busy={!!job?.running}
+                projectDir={projectDir}
+                onProjectDirChange={setProjectDir}
+                onSetLocal={handleSetLocal}
+                onClearLocal={handleClearLocal}
+                onGoInstall={() => setPage("pythons")}
               />
             )}
             {page === "venvs" && (

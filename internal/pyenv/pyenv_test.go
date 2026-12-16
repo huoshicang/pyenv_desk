@@ -118,6 +118,32 @@ func TestSpecIncludesBuildMirror(t *testing.T) {
 	}
 }
 
+func TestInstalledToleratesNonZeroWithOutput(t *testing.T) {
+	f := fakeRunner{out: map[string]execx.Result{
+		"versions --bare": {Stdout: "3.12.0\n", Code: 1},
+		"global":          {Stdout: "3.12.0\n", Code: 0},
+	}}
+	c := &Client{Runner: f, Bin: "pyenv", Root: "/py"}
+	got, err := c.Installed(context.Background())
+	if err != nil {
+		t.Fatalf("Installed should parse output despite non-zero exit: %v", err)
+	}
+	if len(got) != 1 || got[0].Name != "3.12.0" {
+		t.Fatalf("unexpected versions: %+v", got)
+	}
+}
+
+func TestUninstallRefusesMultiGlobal(t *testing.T) {
+	f := fakeRunner{out: map[string]execx.Result{
+		"global": {Stdout: "3.12.0 3.14.7\n", Code: 0},
+	}}
+	c := &Client{Runner: f, Bin: "pyenv", Root: "/py"}
+	err := c.Uninstall(context.Background(), "3.14.7")
+	if err == nil || !strings.Contains(err.Error(), "global") {
+		t.Fatalf("expected global guard error, got %v", err)
+	}
+}
+
 func TestUnsetLocal(t *testing.T) {
 	f := fakeRunner{out: map[string]execx.Result{
 		"local --unset": {Code: 0},

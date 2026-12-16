@@ -61,6 +61,7 @@ export const api = {
   activateInfo: (path: string) => App.ActivateInfo(path) as Promise<ActivateInfo>,
   openTerminal: (path: string) => App.OpenTerminal(path),
   getSettings: () => App.GetSettings() as Promise<AppSettings>,
+  guardNotice: () => App.GuardNotice() as Promise<string>,
   saveSettings: (s: AppSettings) => App.SaveSettings(s),
   shellInit: () => App.ShellInit() as Promise<ShellInitInfo>,
   applyShellInit: () => App.ApplyShellInit() as Promise<string>,
