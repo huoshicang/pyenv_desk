@@ -12,6 +12,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"pyenv-desk/internal/progress"
 )
 
 var allowedHosts = map[string]bool{
@@ -21,7 +23,7 @@ var allowedHosts = map[string]bool{
 }
 
 // Fetch downloads rawURL into destDir and returns the saved path.
-func Fetch(ctx context.Context, rawURL, destDir string, onLine func(string)) (string, error) {
+func Fetch(ctx context.Context, rawURL, destDir string, onLine func(string), onProgress progress.Reporter) (string, error) {
 	_, name, err := validateURL(rawURL)
 	if err != nil {
 		return "", err
@@ -34,65 +36,115 @@ func Fetch(ctx context.Context, rawURL, destDir string, onLine func(string)) (st
 		return "", err
 	}
 	dest := filepath.Join(destDir, name)
+	if onLine != nil {
+		onLine("开始下载 " + name)
+	}
+	if _, err := FetchTo(ctx, rawURL, dest, "正在下载 "+name, onLine, onProgress); err != nil {
+		return "", err
+	}
+	return dest, nil
+}
 
+// FetchTo downloads rawURL to dest through a temporary file, reporting byte
+// progress. When onProgress is nil, progress is emitted as text lines.
+func FetchTo(ctx context.Context, rawURL, dest, label string, onLine func(string), onProgress progress.Reporter) (int64, error) {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return 0, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
 	req.Header.Set("User-Agent", "pyenv-desk")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("下载失败: HTTP %d", resp.StatusCode)
+		return 0, fmt.Errorf("下载失败: HTTP %d", resp.StatusCode)
 	}
 
-	f, err := os.Create(dest)
+	tmp, err := os.CreateTemp(filepath.Dir(dest), "."+filepath.Base(dest)+".*.part")
 	if err != nil {
-		return "", err
+		return 0, err
 	}
+	tmpName := tmp.Name()
 	ok := false
 	defer func() {
-		f.Close()
+		_ = tmp.Close()
 		if !ok {
-			_ = os.Remove(dest)
+			_ = os.Remove(tmpName)
 		}
 	}()
 
 	total := resp.ContentLength
 	var written int64
 	buf := make([]byte, 64*1024)
-	last := time.Now()
-	if onLine != nil {
-		onLine("开始下载 " + name)
+	last := time.Time{}
+	interval := 150 * time.Millisecond
+	if onProgress == nil {
+		interval = 400 * time.Millisecond
+	}
+	report := func(force bool) {
+		if !force && time.Since(last) < interval {
+			return
+		}
+		last = time.Now()
+		if onProgress != nil {
+			onProgress(progress.Bytes(label, written, total))
+			return
+		}
+		if onLine != nil {
+			onLine(formatProgress(written, total))
+		}
+	}
+	if onProgress != nil {
+		report(true)
 	}
 	for {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
-			if _, werr := f.Write(buf[:n]); werr != nil {
-				return "", werr
+			if _, werr := tmp.Write(buf[:n]); werr != nil {
+				return 0, werr
 			}
 			written += int64(n)
-			if onLine != nil && time.Since(last) >= 400*time.Millisecond {
-				onLine(formatProgress(written, total))
-				last = time.Now()
-			}
+			report(false)
 		}
 		if rerr == io.EOF {
 			break
 		}
 		if rerr != nil {
-			return "", rerr
+			if ctx.Err() != nil {
+				return 0, ctx.Err()
+			}
+			return 0, rerr
 		}
 	}
-	if onLine != nil {
-		onLine(formatProgress(written, total))
+	if err := tmp.Close(); err != nil {
+		return 0, err
+	}
+	if err := os.Rename(tmpName, dest); err != nil {
+		if rmErr := os.Remove(dest); rmErr != nil && !os.IsNotExist(rmErr) {
+			return 0, err
+		}
+		if err := os.Rename(tmpName, dest); err != nil {
+			return 0, err
+		}
 	}
 	ok = true
-	return dest, nil
+	if onProgress != nil {
+		u := progress.Bytes(label, written, total)
+		if total <= 0 {
+			u.Percent = 100
+			u.Indeterminate = false
+		}
+		onProgress(u)
+	} else if onLine != nil {
+		onLine(formatProgress(written, total))
+	}
+	return written, nil
 }
 
 func validateURL(rawURL string) (*url.URL, string, error) {

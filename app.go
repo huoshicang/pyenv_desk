@@ -15,6 +15,7 @@ import (
 	"pyenv-desk/internal/download"
 	"pyenv-desk/internal/execx"
 	"pyenv-desk/internal/platform"
+	"pyenv-desk/internal/progress"
 	"pyenv-desk/internal/pyenv"
 	"pyenv-desk/internal/selfupdate"
 	"pyenv-desk/internal/settings"
@@ -27,7 +28,7 @@ import (
 )
 
 // Version is the application version, overridable with -ldflags "-X main.Version=...".
-var Version = "0.2.11"
+var Version = "0.2.12"
 
 // Status describes the detected environment.
 type Status struct {
@@ -79,6 +80,15 @@ type jobDone struct {
 	JobID string `json:"jobId"`
 	OK    bool   `json:"ok"`
 	Error string `json:"error,omitempty"`
+}
+
+type jobProgress struct {
+	JobID         string  `json:"jobId"`
+	Percent       float64 `json:"percent"`
+	Label         string  `json:"label,omitempty"`
+	Written       int64   `json:"written,omitempty"`
+	Total         int64   `json:"total,omitempty"`
+	Indeterminate bool    `json:"indeterminate,omitempty"`
 }
 
 // App is the Wails application backend.
@@ -184,7 +194,7 @@ func (a *App) bg() context.Context {
 	return context.Background()
 }
 
-func (a *App) startJob(kind string, fn func(ctx context.Context, emit func(string)) error) (string, error) {
+func (a *App) startJob(kind string, fn func(ctx context.Context, emit func(string), report progress.Reporter) error) (string, error) {
 	if a.ctx == nil {
 		return "", fmt.Errorf("application is not ready")
 	}
@@ -207,7 +217,17 @@ func (a *App) startJob(kind string, fn func(ctx context.Context, emit func(strin
 		emit := func(line string) {
 			wruntime.EventsEmit(parent, "job:log", jobLog{JobID: id, Line: line})
 		}
-		err := fn(ctx, emit)
+		report := progress.Reporter(func(u progress.Update) {
+			wruntime.EventsEmit(parent, "job:progress", jobProgress{
+				JobID:         id,
+				Percent:       u.Percent,
+				Label:         u.Label,
+				Written:       u.Written,
+				Total:         u.Total,
+				Indeterminate: u.Indeterminate,
+			})
+		})
+		err := fn(ctx, emit, report)
 		done := jobDone{JobID: id, OK: err == nil}
 		if err != nil {
 			if errors.Is(ctx.Err(), context.Canceled) {
@@ -282,8 +302,8 @@ func (a *App) InstallPython(version string) (string, error) {
 	if version == "" {
 		return "", fmt.Errorf("version is required")
 	}
-	return a.startJob("install", func(ctx context.Context, emit func(string)) error {
-		if err := a.client.Install(ctx, version, emit); err != nil {
+	return a.startJob("install", func(ctx context.Context, emit func(string), report progress.Reporter) error {
+		if err := a.client.Install(ctx, version, emit, report); err != nil {
 			return err
 		}
 		a.snapshotVersions(emit)
@@ -296,7 +316,7 @@ func (a *App) UninstallPython(version string) (string, error) {
 	if err := a.requireClient(); err != nil {
 		return "", err
 	}
-	return a.startJob("uninstall", func(ctx context.Context, emit func(string)) error {
+	return a.startJob("uninstall", func(ctx context.Context, emit func(string), _ progress.Reporter) error {
 		if err := a.client.Uninstall(ctx, version); err != nil {
 			return err
 		}
@@ -421,7 +441,7 @@ func (a *App) CreateVenv(req VenvRequest) (string, error) {
 	if req.BaseVersion == "" || req.Target == "" {
 		return "", fmt.Errorf("base version and target path are required")
 	}
-	return a.startJob("venv", func(ctx context.Context, emit func(string)) error {
+	return a.startJob("venv", func(ctx context.Context, emit func(string), _ progress.Reporter) error {
 		_, err := a.venvs.Create(ctx, venv.CreateOptions{
 			Base:     req.BaseVersion,
 			Target:   req.Target,
@@ -445,7 +465,7 @@ func (a *App) CloneVenv(path, target string) (string, error) {
 	if path == "" || target == "" {
 		return "", fmt.Errorf("源环境和目标路径不能为空")
 	}
-	return a.startJob("clone", func(ctx context.Context, emit func(string)) error {
+	return a.startJob("clone", func(ctx context.Context, emit func(string), _ progress.Reporter) error {
 		return a.venvs.Clone(ctx, path, target, emit)
 	})
 }
@@ -544,7 +564,7 @@ func (a *App) InstallPackages(path string, specs []string) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("环境路径不能为空")
 	}
-	return a.startJob("pip", func(ctx context.Context, emit func(string)) error {
+	return a.startJob("pip", func(ctx context.Context, emit func(string), _ progress.Reporter) error {
 		return a.venvs.InstallPackages(ctx, path, specs, emit)
 	})
 }
@@ -554,7 +574,7 @@ func (a *App) UninstallPackage(path, name string) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("环境路径不能为空")
 	}
-	return a.startJob("pip", func(ctx context.Context, emit func(string)) error {
+	return a.startJob("pip", func(ctx context.Context, emit func(string), _ progress.Reporter) error {
 		return a.venvs.UninstallPackage(ctx, path, name, emit)
 	})
 }
@@ -564,7 +584,7 @@ func (a *App) InstallRequirements(path, file string) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("环境路径不能为空")
 	}
-	return a.startJob("pip", func(ctx context.Context, emit func(string)) error {
+	return a.startJob("pip", func(ctx context.Context, emit func(string), _ progress.Reporter) error {
 		return a.venvs.InstallRequirements(ctx, path, file, emit)
 	})
 }
@@ -700,7 +720,7 @@ func (a *App) CopyText(text string) {
 
 // InstallPyenv installs pyenv as a background job, then re-detects it.
 func (a *App) InstallPyenv() (string, error) {
-	return a.startJob("pyenv", func(ctx context.Context, emit func(string)) error {
+	return a.startJob("pyenv", func(ctx context.Context, emit func(string), _ progress.Reporter) error {
 		if err := pyenv.Install(ctx, a.runner, emit); err != nil {
 			return err
 		}
@@ -722,7 +742,7 @@ func (a *App) PyenvManageInfo() pyenv.ManageInfo {
 // UpdatePyenv updates pyenv as a background job, backing up installed Python
 // versions first and restoring any that go missing.
 func (a *App) UpdatePyenv() (string, error) {
-	return a.startJob("pyenv-update", func(ctx context.Context, emit func(string)) error {
+	return a.startJob("pyenv-update", func(ctx context.Context, emit func(string), _ progress.Reporter) error {
 		snap, err := versionsguard.Prepare(a.pyenvRoot(), a.backupRoot(), versionsguard.OSTreeCopy, emit)
 		if err != nil {
 			return fmt.Errorf("更新前备份已安装版本失败，已取消更新：%w", err)
@@ -753,7 +773,7 @@ func (a *App) UpdatePyenv() (string, error) {
 
 // UninstallPyenv removes pyenv as a background job.
 func (a *App) UninstallPyenv() (string, error) {
-	return a.startJob("pyenv-uninstall", func(ctx context.Context, emit func(string)) error {
+	return a.startJob("pyenv-uninstall", func(ctx context.Context, emit func(string), _ progress.Reporter) error {
 		if err := pyenv.Uninstall(ctx, a.runner, emit); err != nil {
 			return err
 		}
@@ -777,9 +797,9 @@ func (a *App) CheckForUpdate(feed string) (update.Info, error) {
 
 // DownloadUpdate downloads a release asset into ~/Downloads and reveals it.
 func (a *App) DownloadUpdate(rawURL string) (string, error) {
-	return a.startJob("download", func(ctx context.Context, emit func(string)) error {
+	return a.startJob("download", func(ctx context.Context, emit func(string), report progress.Reporter) error {
 		home, _ := os.UserHomeDir()
-		dest, err := download.Fetch(ctx, rawURL, filepath.Join(home, "Downloads"), emit)
+		dest, err := download.Fetch(ctx, rawURL, filepath.Join(home, "Downloads"), emit, report)
 		if err != nil {
 			return err
 		}
@@ -794,7 +814,7 @@ func (a *App) InstallUpdate(rawURL string) (string, error) {
 	if goruntime.GOOS != "darwin" {
 		return "", fmt.Errorf("当前平台暂不支持一键安装，请使用“仅下载”")
 	}
-	return a.startJob("update", func(ctx context.Context, emit func(string)) error {
+	return a.startJob("update", func(ctx context.Context, emit func(string), report progress.Reporter) error {
 		work, err := os.MkdirTemp("", "pyenv-desk-update-")
 		if err != nil {
 			return err
@@ -803,10 +823,11 @@ func (a *App) InstallUpdate(rawURL string) (string, error) {
 			_ = os.RemoveAll(work)
 			return err
 		}
-		dmg, err := download.Fetch(ctx, rawURL, work, emit)
+		dmg, err := download.Fetch(ctx, rawURL, work, emit, report)
 		if err != nil {
 			return fail(err)
 		}
+		report(progress.Update{Indeterminate: true, Label: "正在安装新版本…"})
 		newApp, err := selfupdate.ExtractApp(ctx, dmg, work, emit)
 		if err != nil {
 			return fail(err)

@@ -26,6 +26,15 @@ export interface JobDone {
   error?: string;
 }
 
+export interface JobProgress {
+  jobId: string;
+  percent: number;
+  label?: string;
+  written?: number;
+  total?: number;
+  indeterminate?: boolean;
+}
+
 export const api = {
   status: () => App.Status() as Promise<StatusInfo>,
   installed: () => App.Installed() as Promise<PythonVersion[]>,

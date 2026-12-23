@@ -1,4 +1,13 @@
-## pyenv desk 0.2.11
+## pyenv desk 0.2.12
+
+- **任务进度条**：下载、安装 Python、更新应用等后台任务显示百分比 / 已下载字节（`job:progress`）
+- **Python 源码预下载与镜像加速**：解析 python-build 定义、按校验和验证后缓存到 pyenv `cache/`，通过 `PYTHON_BUILD_CACHE_PATH` 让 pyenv 直接复用；支持 `PYTHON_BUILD_MIRROR_URL` 镜像
+- 安装 Python 时区分“下载源码包”和“解压编译”阶段进度
+- 下载改为临时文件 + 原子替换，失败自动清理
+
+---
+
+### 0.2.11
 
 - **项目本地版本独立页面**：从 Python 版本页拆出，放在虚拟环境上方；页面写清 `.python-version` 的作用、版本被卸载后会失效，以及完整使用步骤
 - **更新保护**：更新 pyenv 或应用前自动备份已安装的 Python 版本，更新后/重启后校验并自动恢复缺失版本；备份失败会取消更新

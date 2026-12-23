@@ -9,6 +9,7 @@ import (
 
 	"pyenv-desk/internal/execx"
 	"pyenv-desk/internal/platform"
+	"pyenv-desk/internal/progress"
 )
 
 var versionRe = regexp.MustCompile(`^\d+\.\d+(\.\d+)?([a-zA-Z0-9.\-]*)$`)
@@ -134,10 +135,24 @@ func (c *Client) Available(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// Install installs a version, streaming progress to onLine.
-func (c *Client) Install(ctx context.Context, version string, onLine func(string)) error {
+// Install installs a version, streaming logs to onLine and progress updates to
+// onProgress.
+func (c *Client) Install(ctx context.Context, version string, onLine func(string), onProgress progress.Reporter) error {
+	cacheDir, cached := c.prefetchSource(ctx, version, onLine, onProgress)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	spec := c.spec()
+	if cached {
+		spec.Env = withEnv(spec.Env, "PYTHON_BUILD_CACHE_PATH", cacheDir)
+	}
+	label := "正在安装 Python " + version + "…"
+	if cached {
+		label = "正在解压并编译 Python " + version + "…"
+	}
+	onProgress.Report(progress.Update{Indeterminate: true, Label: label})
 	name, args := c.command([]string{"install", "-s", version})
-	res := c.Runner.Stream(ctx, c.spec(), name, args, onLine)
+	res := c.Runner.Stream(ctx, spec, name, args, onLine)
 	if !res.OK() {
 		return fmt.Errorf("pyenv install %s failed: %s", version, firstLine(res.Stderr, res.Err))
 	}

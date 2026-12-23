@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Sidebar, type Page } from "./components/Sidebar";
 import { StatusBar, type StatusMessage } from "./components/StatusBar";
 import { LogView } from "./components/LogView";
+import { ProgressBar } from "./components/ProgressBar";
 import { Modal } from "./components/Modal";
 import { Icon } from "./components/Icon";
 import {
@@ -10,6 +11,7 @@ import {
   type AppSettings,
   type JobDone,
   type JobLog,
+  type JobProgress,
   type PythonVersion,
   type StatusInfo,
   type VenvInfo,
@@ -35,6 +37,7 @@ interface JobState {
   running: boolean;
   done: boolean;
   error?: string;
+  progress?: JobProgress | null;
 }
 
 const EMPTY_SETTINGS = {
@@ -122,6 +125,13 @@ export function App() {
         return { ...prev, lines: [...prev.lines, data.line] };
       });
     });
+    const offProgress = EventsOn("job:progress", (data: JobProgress) => {
+      setJob((prev) => {
+        if (!prev || !prev.running) return prev;
+        if (prev.id && data.jobId !== prev.id) return prev;
+        return { ...prev, progress: data };
+      });
+    });
     const offDone = EventsOn("job:done", (data: JobDone) => {
       setJob((prev) => {
         if (!prev) return prev;
@@ -134,6 +144,7 @@ export function App() {
     });
     return () => {
       offLog();
+      offProgress();
       offDone();
     };
   }, []);
@@ -157,7 +168,7 @@ export function App() {
       launcher: () => Promise<string>,
       onDone?: (ok: boolean, error?: string) => void
     ) => {
-      setJob({ id: "", kind, title, lines: [], running: true, done: false });
+      setJob({ id: "", kind, title, lines: [], running: true, done: false, progress: null });
       onDoneRef.current = onDone ?? null;
       try {
         const id = await launcher();
@@ -559,6 +570,11 @@ export function App() {
               <div className="alert-body">{job.error}</div>
             </div>
           )}
+          <ProgressBar
+            progress={job.progress}
+            status={job.running ? "running" : job.error ? "error" : "ok"}
+            fallbackLabel={job.title}
+          />
           <LogView lines={job.lines} running={job.running} />
         </Modal>
       )}
