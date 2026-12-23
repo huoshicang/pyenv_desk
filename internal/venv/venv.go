@@ -27,6 +27,7 @@ type Venv struct {
 	PythonMissing bool   `json:"pythonMissing"`
 	BaseMissing   bool   `json:"baseMissing"`
 	BrokenLinks   int    `json:"brokenLinks"`
+	Requirements  string `json:"requirements"`
 }
 
 // Package is a top-level entry in a site-packages directory.
@@ -266,6 +267,9 @@ func quote(s string) string {
 
 func read(path string) Venv {
 	v := Venv{Name: filepath.Base(path), Path: path}
+	if req := findRequirements(path); req != "" {
+		v.Requirements = req
+	}
 	home := ""
 	if data, err := os.ReadFile(filepath.Join(path, "pyvenv.cfg")); err == nil {
 		for _, line := range strings.Split(string(data), "\n") {
@@ -308,6 +312,16 @@ func read(path string) Venv {
 		}
 	}
 	return v
+}
+
+// findRequirements returns the requirements.txt in the project directory that
+// contains the virtualenv, or "" when there is none.
+func findRequirements(envPath string) string {
+	p := filepath.Join(filepath.Dir(envPath), "requirements.txt")
+	if fileExists(p) {
+		return p
+	}
+	return ""
 }
 
 // findSitePackages locates the site-packages directory inside an env root.

@@ -30,10 +30,6 @@ export function ChooseDirectory(arg1) {
   return window['go']['main']['App']['ChooseDirectory'](arg1);
 }
 
-export function ChooseFile(arg1) {
-  return window['go']['main']['App']['ChooseFile'](arg1);
-}
-
 export function ChooseSaveFile(arg1, arg2) {
   return window['go']['main']['App']['ChooseSaveFile'](arg1, arg2);
 }

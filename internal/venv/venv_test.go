@@ -73,6 +73,32 @@ func TestReadPackagesAndLink(t *testing.T) {
 	}
 }
 
+func TestReadVenvDetectsProjectRequirements(t *testing.T) {
+	root := t.TempDir()
+	env := filepath.Join(root, ".venv")
+	py := platform.VenvPython(env)
+	if err := os.MkdirAll(filepath.Dir(py), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(py, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(env, "pyvenv.cfg"), []byte("version = 3.12.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if v := read(env); v.Requirements != "" {
+		t.Fatalf("expected no requirements, got %q", v.Requirements)
+	}
+
+	req := filepath.Join(root, "requirements.txt")
+	if err := os.WriteFile(req, []byte("flask\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if v := read(env); v.Requirements != req {
+		t.Fatalf("requirements = %q, want %q", v.Requirements, req)
+	}
+}
+
 func TestListIncludesImported(t *testing.T) {
 	root := t.TempDir()
 	ext := filepath.Join(root, "external", "env")

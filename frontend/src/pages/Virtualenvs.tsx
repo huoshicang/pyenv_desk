@@ -973,11 +973,6 @@ function PackagesModal({
     setSpec("");
   }
 
-  async function pickRequirements() {
-    const file = await api.chooseFile("选择 requirements.txt");
-    if (file) onInstallRequirements(venv.path, file);
-  }
-
   return (
     <>
       <Modal
@@ -987,10 +982,17 @@ function PackagesModal({
         wide
         footer={
           <>
-            <button className="btn ghost sm" onClick={pickRequirements} disabled={busy}>
-              <Icon name="folder" size={13} />
-              从 requirements.txt 安装
-            </button>
+            {venv.requirements && (
+              <button
+                className="btn ghost sm"
+                onClick={() => onInstallRequirements(venv.path, venv.requirements)}
+                disabled={busy}
+                title={venv.requirements}
+              >
+                <Icon name="folder" size={13} />
+                从 requirements.txt 安装
+              </button>
+            )}
             <button className="btn ghost sm" onClick={() => onExport(venv.path)} disabled={busy}>
               <Icon name="download" size={13} />
               导出 requirements.txt

@@ -58,7 +58,6 @@ export const api = {
   uninstallPackage: (path: string, name: string) => App.UninstallPackage(path, name),
   installRequirements: (path: string, file: string) => App.InstallRequirements(path, file),
   exportRequirements: (path: string, dest: string) => App.ExportRequirements(path, dest) as Promise<string>,
-  chooseFile: (title: string) => App.ChooseFile(title),
   chooseSaveFile: (title: string, defaultName: string) => App.ChooseSaveFile(title, defaultName),
   cancelJob: (id: string) => App.CancelJob(id),
   createVenv: (req: VenvRequest) => App.CreateVenv(req),

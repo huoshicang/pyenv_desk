@@ -20,8 +20,6 @@ export function CheckForUpdate(arg1:string):Promise<update.Info>;
 
 export function ChooseDirectory(arg1:string):Promise<string>;
 
-export function ChooseFile(arg1:string):Promise<string>;
-
 export function ChooseSaveFile(arg1:string,arg2:string):Promise<string>;
 
 export function ClearLocal(arg1:string):Promise<void>;

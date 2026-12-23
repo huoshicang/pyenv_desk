@@ -28,7 +28,7 @@ import (
 )
 
 // Version is the application version, overridable with -ldflags "-X main.Version=...".
-var Version = "0.2.14"
+var Version = "0.2.15"
 
 // Status describes the detected environment.
 type Status struct {
@@ -688,20 +688,6 @@ func (a *App) ChooseDirectory(title string) (string, error) {
 		title = "Select folder"
 	}
 	return wruntime.OpenDirectoryDialog(a.ctx, wruntime.OpenDialogOptions{Title: title})
-}
-
-// ChooseFile opens a native file picker for requirements files.
-func (a *App) ChooseFile(title string) (string, error) {
-	if title == "" {
-		title = "选择文件"
-	}
-	return wruntime.OpenFileDialog(a.ctx, wruntime.OpenDialogOptions{
-		Title: title,
-		Filters: []wruntime.FileFilter{
-			{DisplayName: "requirements.txt", Pattern: "*.txt"},
-			{DisplayName: "所有文件", Pattern: "*"},
-		},
-	})
 }
 
 // ChooseSaveFile opens a native save dialog with a default filename.

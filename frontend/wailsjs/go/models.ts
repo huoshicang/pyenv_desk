@@ -230,6 +230,7 @@ export namespace venv {
 	    pythonMissing: boolean;
 	    baseMissing: boolean;
 	    brokenLinks: number;
+	    requirements: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Venv(source);
@@ -246,6 +247,7 @@ export namespace venv {
 	        this.pythonMissing = source["pythonMissing"];
 	        this.baseMissing = source["baseMissing"];
 	        this.brokenLinks = source["brokenLinks"];
+	        this.requirements = source["requirements"];
 	    }
 	}
 
