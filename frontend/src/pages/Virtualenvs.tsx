@@ -22,6 +22,7 @@ interface Props {
   onDelete: (path: string) => void;
   onClone: (path: string, target: string) => void;
   onRename: (path: string, newName: string) => void;
+  onSwitchBase: (path: string, version: string) => void;
   onImport: () => void;
   onRemove: (path: string) => void;
   onInstallPackages: (path: string, specs: string[]) => void;
@@ -51,6 +52,14 @@ function baseName(p: string) {
   return idx < 0 ? trimmed : trimmed.slice(idx + 1);
 }
 
+function minorOf(version: string) {
+  const parts = version.trim().replace(/^v/, "").split(".");
+  if (parts.length < 2) return "";
+  const major = (parts[0].match(/^\d+/) ?? [""])[0];
+  const minor = (parts[1].match(/^\d+/) ?? [""])[0];
+  return major && minor ? `${major}.${minor}` : "";
+}
+
 export function Virtualenvs({
   venvs,
   installed,
@@ -62,6 +71,7 @@ export function Virtualenvs({
   onDelete,
   onClone,
   onRename,
+  onSwitchBase,
   onImport,
   onRemove,
   onInstallPackages,
@@ -75,6 +85,7 @@ export function Virtualenvs({
   const [managing, setManaging] = useState<VenvInfo | null>(null);
   const [cloning, setCloning] = useState<VenvInfo | null>(null);
   const [renaming, setRenaming] = useState<VenvInfo | null>(null);
+  const [switching, setSwitching] = useState<VenvInfo | null>(null);
 
   const unhealthy = venvs.filter((v) => v.pythonMissing || v.baseMissing || v.brokenLinks > 0);
 
@@ -116,6 +127,7 @@ export function Virtualenvs({
               .map((v) => v.name)
               .join("、")}
             {unhealthy.length > 3 ? " 等" : ""}。通常是基础 Python 版本被卸载，或软链继承的源环境已被删除。
+            基础版本缺失时，可用对应环境的「切换版本」切换到已安装的同系列 Python。
           </div>
         </div>
       )}
@@ -188,6 +200,14 @@ export function Virtualenvs({
                   >
                     <Icon name="copy" size={12} />
                     克隆
+                  </button>
+                  <button
+                    className="btn ghost sm"
+                    onClick={() => setSwitching(v)}
+                    disabled={busy}
+                    title="切换虚拟环境使用的 Python 基础版本"
+                  >
+                    切换版本
                   </button>
                   <button
                     className="btn ghost sm"
@@ -272,6 +292,19 @@ export function Virtualenvs({
           onRename={(path, newName) => {
             setRenaming(null);
             onRename(path, newName);
+          }}
+        />
+      )}
+
+      {switching && (
+        <SwitchBaseModal
+          venv={switching}
+          installed={installed}
+          busy={busy}
+          onClose={() => setSwitching(null)}
+          onSwitch={(path, version) => {
+            setSwitching(null);
+            onSwitchBase(path, version);
           }}
         />
       )}
@@ -555,6 +588,97 @@ function NewVenvModal({
           </div>
         </>
       )}
+    </Modal>
+  );
+}
+
+function SwitchBaseModal({
+  venv,
+  installed,
+  busy,
+  onClose,
+  onSwitch,
+}: {
+  venv: VenvInfo;
+  installed: PythonVersion[];
+  busy: boolean;
+  onClose: () => void;
+  onSwitch: (path: string, version: string) => void;
+}) {
+  const currentMinor = minorOf(venv.baseVersion);
+  const candidates = useMemo(
+    () =>
+      currentMinor
+        ? installed.filter((v) => v.name !== venv.baseVersion && minorOf(v.name) === currentMinor)
+        : [],
+    [installed, venv.baseVersion, currentMinor]
+  );
+  const [target, setTarget] = useState(candidates[0]?.name ?? "");
+
+  useEffect(() => {
+    if (!candidates.some((v) => v.name === target)) {
+      setTarget(candidates[0]?.name ?? "");
+    }
+  }, [candidates, target]);
+
+  const valid = !!target && candidates.some((v) => v.name === target) && !busy;
+
+  return (
+    <Modal
+      title={`切换 ${venv.name} 的基础版本`}
+      subtitle="将虚拟环境使用的解释器切换到另一个已安装的 pyenv 版本，已安装的包会保留。"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose}>
+            取消
+          </button>
+          <button
+            className="btn primary"
+            disabled={!valid}
+            onClick={() => onSwitch(venv.path, target)}
+          >
+            <Icon name="refresh" size={13} />
+            切换版本
+          </button>
+        </>
+      }
+    >
+      <div className="field">
+        <label className="field-label">当前基础版本</label>
+        <div className="mono muted">
+          {venv.baseVersion || "未知"}
+          {venv.baseMissing ? "（未安装或路径已失效）" : ""}
+        </div>
+      </div>
+
+      {candidates.length === 0 ? (
+        <div className="field-hint">
+          {currentMinor
+            ? `没有其他 ${currentMinor}.x 版本的 Python 可切换。请先在「Python 版本」页安装同系列版本，或新建虚拟环境。`
+            : "无法识别当前环境的基础 Python 版本，无法切换，请新建虚拟环境。"}
+        </div>
+      ) : (
+        <div className="field">
+          <label className="field-label">切换到</label>
+          <select
+            className="select"
+            value={target}
+            autoFocus
+            onChange={(e) => setTarget(e.target.value)}
+          >
+            {candidates.map((v) => (
+              <option key={v.name} value={v.name}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <span className="field-hint">
+        仅支持同一 Python 系列（{currentMinor ? `${currentMinor}.x` : "?"}）之间切换，包无需重装；跨系列版本请新建虚拟环境并重新安装依赖。
+      </span>
     </Modal>
   );
 }

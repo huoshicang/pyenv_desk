@@ -90,6 +90,8 @@ export function ShellInit():Promise<main.ShellInitInfo>;
 
 export function Status():Promise<main.Status>;
 
+export function SwitchVenvBase(arg1:string,arg2:string):Promise<void>;
+
 export function ToggleFullscreen():Promise<boolean>;
 
 export function UninstallPackage(arg1:string,arg2:string):Promise<string>;

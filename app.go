@@ -28,7 +28,7 @@ import (
 )
 
 // Version is the application version, overridable with -ldflags "-X main.Version=...".
-var Version = "0.2.12"
+var Version = "0.2.13"
 
 // Status describes the detected environment.
 type Status struct {
@@ -458,6 +458,15 @@ func (a *App) DeleteVenv(path string) error {
 	}
 	a.dropImported(path)
 	return nil
+}
+
+// SwitchVenvBase switches a virtualenv's base Python to another installed
+// pyenv version of the same minor series.
+func (a *App) SwitchVenvBase(path, version string) error {
+	if a.venvs == nil {
+		return fmt.Errorf("虚拟环境管理器未就绪")
+	}
+	return a.venvs.SwitchBase(a.bg(), path, version)
 }
 
 // CloneVenv copies a virtualenv to a new independent directory as a job.

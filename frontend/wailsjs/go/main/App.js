@@ -170,6 +170,10 @@ export function Status() {
   return window['go']['main']['App']['Status']();
 }
 
+export function SwitchVenvBase(arg1, arg2) {
+  return window['go']['main']['App']['SwitchVenvBase'](arg1, arg2);
+}
+
 export function ToggleFullscreen() {
   return window['go']['main']['App']['ToggleFullscreen']();
 }

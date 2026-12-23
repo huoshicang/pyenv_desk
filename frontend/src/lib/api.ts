@@ -65,6 +65,7 @@ export const api = {
   deleteVenv: (path: string) => App.DeleteVenv(path),
   cloneVenv: (path: string, target: string) => App.CloneVenv(path, target),
   renameVenv: (path: string, newName: string) => App.RenameVenv(path, newName) as Promise<string>,
+  switchVenvBase: (path: string, version: string) => App.SwitchVenvBase(path, version),
   importVenv: (path: string) => App.ImportVenv(path),
   removeVenv: (path: string) => App.RemoveVenv(path),
   activateInfo: (path: string) => App.ActivateInfo(path) as Promise<ActivateInfo>,

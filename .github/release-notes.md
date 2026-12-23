@@ -1,4 +1,13 @@
-## pyenv desk 0.2.12
+## pyenv desk 0.2.13
+
+- **切换虚拟环境基础版本**：在虚拟环境列表点「切换版本」，把环境切换到同系列（3.14.x）的其他已安装 pyenv 版本，已安装的包保留
+- 更新 `pyvenv.cfg`（home / version / executable / command），替换环境中的 python 解释器（复制或软链）
+- 切换后校验解释器可运行，失败自动回滚配置和解释器
+- 跨系列切换会被拒绝并提示新建虚拟环境
+
+---
+
+### 0.2.12
 
 - **任务进度条**：下载、安装 Python、更新应用等后台任务显示百分比 / 已下载字节（`job:progress`）
 - **Python 源码预下载与镜像加速**：解析 python-build 定义、按校验和验证后缓存到 pyenv `cache/`，通过 `PYTHON_BUILD_CACHE_PATH` 让 pyenv 直接复用；支持 `PYTHON_BUILD_MIRROR_URL` 镜像

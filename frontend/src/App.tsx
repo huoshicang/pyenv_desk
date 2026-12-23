@@ -294,6 +294,16 @@ export function App() {
     }
   }
 
+  async function handleSwitchVenvBase(path: string, version: string) {
+    try {
+      await api.switchVenvBase(path, version);
+      await loadAll();
+      notify(`已切换基础 Python 为 ${version}`, "ok");
+    } catch (e) {
+      notify(String(e), "err");
+    }
+  }
+
   async function handleRemoveVenv(path: string) {
     try {
       await api.removeVenv(path);
@@ -515,6 +525,7 @@ export function App() {
                 onDelete={handleDeleteVenv}
                 onClone={handleCloneVenv}
                 onRename={handleRenameVenv}
+                onSwitchBase={handleSwitchVenvBase}
                 onImport={handleImportVenv}
                 onRemove={handleRemoveVenv}
                 onInstallPackages={handleInstallPackages}
