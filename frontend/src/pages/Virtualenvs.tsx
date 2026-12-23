@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import {
@@ -58,6 +58,109 @@ function minorOf(version: string) {
   const major = (parts[0].match(/^\d+/) ?? [""])[0];
   const minor = (parts[1].match(/^\d+/) ?? [""])[0];
   return major && minor ? `${major}.${minor}` : "";
+}
+
+interface MenuItem {
+  label: string;
+  danger?: boolean;
+  divider?: boolean;
+  onClick: () => void;
+}
+
+function RowMenu({ items, disabled }: { items: MenuItem[]; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+
+  const close = () => {
+    setOpen(false);
+    setPos(null);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        close();
+      }
+    };
+    const onScroll = () => close();
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", onScroll);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [open]);
+
+  function toggle() {
+    if (open) {
+      close();
+      return;
+    }
+    const rect = btnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const right = window.innerWidth - rect.right;
+    const openUp = window.innerHeight - rect.bottom < 190 && rect.top > 190;
+    setPos(
+      openUp
+        ? { bottom: window.innerHeight - rect.top + 5, right }
+        : { top: rect.bottom + 5, right }
+    );
+    setOpen(true);
+  }
+
+  return (
+    <div className="row-menu" ref={wrapRef}>
+      <button
+        ref={btnRef}
+        type="button"
+        className="btn ghost icon"
+        title="更多操作"
+        aria-label="更多操作"
+        disabled={disabled}
+        onClick={toggle}
+      >
+        <Icon name="more" size={14} />
+      </button>
+      {open && pos && (
+        <div
+          className="popover row-menu-pop"
+          style={{
+            position: "fixed",
+            top: pos.top ?? "auto",
+            bottom: pos.bottom ?? "auto",
+            right: pos.right,
+            minWidth: 150,
+          }}
+        >
+          {items.map((item) => (
+            <Fragment key={item.label}>
+              {item.divider && <div className="pop-sep" />}
+              <div
+                className={"pop-item" + (item.danger ? " danger" : "")}
+                onClick={() => {
+                  close();
+                  item.onClick();
+                }}
+              >
+                <span>{item.label}</span>
+              </div>
+            </Fragment>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function Virtualenvs({
@@ -192,51 +295,27 @@ export function Virtualenvs({
                     <Icon name="play" size={12} />
                     激活
                   </button>
-                  <button
-                    className="btn ghost sm"
-                    onClick={() => setCloning(v)}
+                  <RowMenu
                     disabled={busy}
-                    title="复制为独立的新环境"
-                  >
-                    <Icon name="copy" size={12} />
-                    克隆
-                  </button>
-                  <button
-                    className="btn ghost sm"
-                    onClick={() => setSwitching(v)}
-                    disabled={busy}
-                    title="切换虚拟环境使用的 Python 基础版本"
-                  >
-                    切换版本
-                  </button>
-                  <button
-                    className="btn ghost sm"
-                    onClick={() => setRenaming(v)}
-                    disabled={busy}
-                    title="重命名并更新脚本中的路径"
-                  >
-                    重命名
-                  </button>
-                  {v.imported ? (
-                    <button
-                      className="btn ghost sm"
-                      title="从列表移除（不删除磁盘文件）"
-                      disabled={busy}
-                      onClick={() => onRemove(v.path)}
-                    >
-                      <Icon name="x" size={12} />
-                      移除
-                    </button>
-                  ) : (
-                    <button
-                      className="btn danger icon"
-                      title="删除"
-                      disabled={busy}
-                      onClick={() => setDeleting(v)}
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
-                  )}
+                    items={[
+                      { label: "克隆", onClick: () => setCloning(v) },
+                      { label: "切换版本", onClick: () => setSwitching(v) },
+                      { label: "重命名", onClick: () => setRenaming(v) },
+                      v.imported
+                        ? {
+                            label: "从列表移除",
+                            danger: true,
+                            divider: true,
+                            onClick: () => onRemove(v.path),
+                          }
+                        : {
+                            label: "删除环境",
+                            danger: true,
+                            divider: true,
+                            onClick: () => setDeleting(v),
+                          },
+                    ]}
+                  />
                 </div>
               </div>
             ))

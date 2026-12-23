@@ -28,7 +28,7 @@ import (
 )
 
 // Version is the application version, overridable with -ldflags "-X main.Version=...".
-var Version = "0.2.13"
+var Version = "0.2.14"
 
 // Status describes the detected environment.
 type Status struct {

@@ -20,7 +20,8 @@ export type IconName =
   | "link"
   | "download"
   | "expand"
-  | "contract";
+  | "contract"
+  | "more";
 
 const PATHS: Record<IconName, ReactNode> = {
   code: (
@@ -121,6 +122,13 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M3.4 9.4h3v3" />
       <path d="M9.6 6.6 13.2 3" />
       <path d="M6.4 9.4 2.8 13" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="3.5" cy="8" r="1" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="8" r="1" fill="currentColor" stroke="none" />
+      <circle cx="12.5" cy="8" r="1" fill="currentColor" stroke="none" />
     </>
   ),
 };

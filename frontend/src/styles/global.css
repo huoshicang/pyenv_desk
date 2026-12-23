@@ -561,6 +561,22 @@ textarea {
   margin-left: auto;
   color: var(--accent);
 }
+.pop-item.danger {
+  color: var(--red);
+}
+.pop-item.danger:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.pop-sep {
+  height: 1px;
+  background: var(--line-2);
+  margin: 4px 6px;
+}
+.row-menu {
+  position: relative;
+  display: inline-flex;
+}
 .pop-empty {
   padding: 10px 9px;
   font-size: 12px;
